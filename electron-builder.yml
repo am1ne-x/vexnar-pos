@@ -1,0 +1,141 @@
+# electron-builder configuration for Windows
+# @see package.json:75-91 for inline config (this file takes precedence)
+# Build: npm run dist
+
+appId: com.cosmetic.store
+productName: Vexnar
+copyright: "© 2026 Vexnar"
+directories:
+  buildResources: resources
+  output: dist
+
+# Windows targets
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icon.ico
+  # النسخة الحالية تُسلَّم محمولة بلا مثبّت ولا خدمة: التطبيق يعمل بصلاحيات المستخدم
+  # العادية لأن المشغّل يشغّل MySQL كعملية مستخدم ويستخدم %LOCALAPPDATA%.
+  requestedExecutionLevel: asInvoker
+  # إضافة metadata للمثبت
+  publisherName: Vexnar
+  certificateFile: ""
+  certificatePassword: ""
+  signtoolOptions: ""
+  verifyUpdateCodeSignature: false
+
+# NSIS installer configuration
+nsis:
+  oneClick: false
+  # تثبيت لكل الأجهزة في Program Files (يطلب صلاحيات مدير مرة واحدة)
+  perMachine: true
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Vexnar
+  uninstallDisplayName: Vexnar
+  license: resources/license.txt
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  installerHeaderIcon: resources/icon.ico
+  include: resources/installer.nsh
+  artifactName: Vexnar-Setup-${version}.${ext}
+  # تشغيل التطبيق بعد التثبيت
+  runAfterFinish: true
+  # صفحات مخصصة
+  pages:
+    - welcome
+    - license
+    - directory
+    - install
+    - finish
+  # إعدادات متقدمة
+  compression: solid
+  solidCompression: true
+  deleteAppDataOnUninstall: false
+
+# Portable configuration
+portable:
+  artifactName: Vexnar-Portable-${version}.${ext}
+  # لا يحتاج admin للتشغيل
+
+# Files to include in the build
+files:
+  - out/**/*
+  - resources/**/*
+  - node_modules/**/*
+  - package.json
+  - "!node_modules/*/test*"
+  - "!node_modules/*/spec*"
+  - "!node_modules/*/benchmark*"
+  - "!node_modules/*/.github*"
+  - "!node_modules/*.md"
+  - "!node_modules/*/README*"
+  - "!node_modules/*/CHANGELOG*"
+  - "!node_modules/*/LICENSE*"
+  - "!node_modules/*/example*"
+  - "!node_modules/*/demo*"
+  - "!**/*.map"
+  - "!**/*.ts"
+  - "!**/*.tsx"
+  - "!**/*.test.*"
+  - "!**/*.spec.*"
+  - "!**/__tests__/**"
+  - "!**/__mocks__/**"
+  - "!tests/**"
+  - "!docs/**"
+  - "!.github/**"
+  - "!.vscode/**"
+  - "!*.config.*"
+  - "!tsconfig.json"
+  - "!.eslintrc*"
+  - "!.prettierrc*"
+  - "!.gitignore"
+  - "!.npmignore"
+  - "!README.md"
+  - "!LICENSE"
+
+# Extra resources (copied as-is)
+extraResources:
+  - from: resources
+    to: resources
+    filter:
+      - "**/*"
+  # تضمين scripts للنسخ الاحتياطي وإعداد MySQL
+  - from: scripts
+    to: scripts
+    filter:
+      - "**/*"
+  # لا تُشحن شهادة التطوير: تُولَّد شهادة لكل جهاز عند أول تشغيل (certs.service)
+  # حزمة MySQL الرسمية + المخطط + متطلب VC++ (تُستخرج أثناء التثبيت)
+  - from: vendor/mysql
+    to: mysql
+    filter:
+      - "mysql-*-winx64.zip"
+      - "data-template.zip"
+      - "schema.sql"
+      - "vc_redist.x64.exe"
+
+# ASAR configuration
+asar: true
+asarUnpack:
+  - "node_modules/electron-pos-printer/**/*"
+  - "node_modules/mysql2/**/*"
+  - "node_modules/bcryptjs/**/*"
+
+# Build configuration
+build:
+  # متغيرات البيئة للبناء
+  env:
+    NODE_ENV: production
+  # تنظيف قبل البناء
+  beforeBuild: scripts/prebuild.js
+  afterSign: scripts/notarize.js
+
+# Publish configuration (للـ auto-updater مستقبلاً)
+publish:
+  provider: generic
+  url: https://updates.cosmetic-store.example.com/

@@ -1,0 +1,71 @@
+# Docker ignore for Vexnar
+# Excludes files not needed in Docker build context
+
+# Git
+.git
+.gitignore
+.github
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build outputs
+out
+dist
+build
+*.tsbuildinfo
+
+# Test
+tests
+coverage
+.nyc_output
+vitest.config.ts
+
+# Documentation
+docs
+*.md
+!README.md
+
+# Environment files (use .env.production.example as template)
+.env
+.env.*
+!.env.production.example
+
+# Logs
+logs
+*.log
+
+# Backups
+backups
+*.sql
+*.sql.gz
+
+# Settings
+settings.json
+
+# Docker
+Dockerfile*
+docker-compose*
+.dockerignore
+
+# Scripts (copied separately if needed)
+scripts/*.ps1
+scripts/*.bat
+
+# Misc
+*.pem
+*.key
+*.crt

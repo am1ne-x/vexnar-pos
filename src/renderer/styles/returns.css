@@ -1,0 +1,385 @@
+/* ═══ صفحة المرتجعات — متناسقة مع نقطة البيع ═══ */
+
+/* ── خلفية الصفحة ── */
+.ret-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: rgb(215, 221, 228);
+  min-height: 100vh;
+  font-family: inherit;
+}
+
+/* ── الشريط العلوي الداكن (عنوان الصفحة) ── */
+.ret-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgb(20, 22, 28);
+  border-radius: 8px;
+  padding: 10px 16px;
+  color: rgb(255, 255, 255);
+  flex-shrink: 0;
+}
+.ret-topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ret-topbar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgb(237, 28, 36);
+  font-size: 18px;
+}
+.ret-topbar h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: rgb(255, 255, 255);
+  letter-spacing: 0.3px;
+}
+.ret-topbar-sub {
+  font-size: 12px;
+  color: rgb(154, 165, 177);
+  margin-top: 2px;
+}
+.ret-topbar-back {
+  background: rgb(42, 47, 58);
+  color: rgb(255, 255, 255);
+  border: 1px solid rgb(58, 65, 80);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease;
+}
+.ret-topbar-back:hover {
+  background: rgb(58, 65, 80);
+}
+
+/* ── التبويبان ── */
+.ret-tabs-wrap {
+  background: rgb(238, 241, 245);
+  border: 1px solid rgb(207, 214, 223);
+  border-radius: 8px;
+  padding: 6px;
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ret-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(100, 116, 139);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ret-tab:hover {
+  background: rgb(255, 255, 255);
+  color: rgb(55, 71, 79);
+}
+.ret-tab.active-invoice {
+  background: rgb(237, 28, 36);
+  color: rgb(255, 255, 255);
+  border-color: rgb(237, 28, 36);
+}
+.ret-tab.active-quick {
+  background: rgb(255, 127, 39);
+  color: rgb(255, 255, 255);
+  border-color: rgb(255, 127, 39);
+}
+
+/* ── البطاقات (الأقسام) ── */
+.ret-card {
+  background: rgb(255, 255, 255);
+  border: 1px solid rgb(207, 214, 223);
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 8px;
+}
+.ret-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: rgb(26, 42, 108);
+}
+.ret-card-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.ret-card-header-icon.red { background: rgb(254, 226, 226); color: rgb(185, 28, 28); }
+.ret-card-header-icon.blue { background: rgb(219, 234, 254); color: rgb(30, 64, 175); }
+.ret-card-header-icon.orange { background: rgb(255, 237, 213); color: rgb(154, 52, 18); }
+.ret-card-header-icon.green { background: rgb(220, 252, 231); color: rgb(21, 128, 61); }
+
+/* ── أزرار الفلاتر السريعة ── */
+.ret-filter-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ret-filter-btn {
+  background: rgb(255, 255, 255);
+  border: 1px solid rgb(207, 214, 223);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  color: rgb(55, 71, 79);
+  transition: all 0.15s ease;
+}
+.ret-filter-btn:hover {
+  border-color: rgb(29, 78, 216);
+  color: rgb(29, 78, 216);
+}
+.ret-filter-btn.active {
+  background: rgb(26, 42, 108);
+  border-color: rgb(26, 42, 108);
+  color: rgb(255, 255, 255);
+}
+
+/* ── بطاقات التاريخ المنفصلة ── */
+.ret-date-cards {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.ret-date-card {
+  background: rgb(248, 250, 252);
+  border: 1px solid rgb(203, 213, 225);
+  border-radius: 6px;
+  padding: 8px 10px;
+  min-width: 120px;
+  flex: 1;
+}
+.ret-date-card-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: rgb(100, 116, 139);
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ret-date-card .ant-input-number {
+  width: 100%;
+}
+
+/* ── زر التطبيق ── */
+.ret-apply-btn {
+  background: rgb(26, 42, 108) !important;
+  border-color: rgb(26, 42, 108) !important;
+  color: rgb(255, 255, 255) !important;
+  font-weight: 800 !important;
+  margin-top: 10px;
+}
+.ret-apply-btn:hover {
+  background: rgb(15, 23, 60) !important;
+  border-color: rgb(15, 23, 60) !important;
+}
+
+/* ── جدول الفواتير ── */
+.ret-invoice-table .ant-table {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ret-invoice-table .ant-table-thead > tr > th {
+  background: rgb(26, 42, 108) !important;
+  color: rgb(255, 255, 255) !important;
+  font-weight: 800;
+  font-size: 12px;
+  border-bottom: none;
+}
+.ret-invoice-table .ant-table-tbody > tr:hover > td {
+  background: rgb(245, 249, 255) !important;
+}
+.ret-invoice-table .ant-table-tbody > tr {
+  cursor: pointer;
+}
+
+/* ── جدول المنتجات المرتجعة ── */
+.ret-items-table .ant-table {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ret-items-table .ant-table-thead > tr > th {
+  background: rgb(26, 42, 108) !important;
+  color: rgb(255, 255, 255) !important;
+  font-weight: 800;
+  font-size: 12px;
+  border-bottom: none;
+}
+
+/* ── شريط الإجمالي السفلي ── */
+.ret-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 2px solid rgb(26, 42, 108);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.ret-total-value {
+  font-size: 14px;
+  font-weight: 800;
+  color: rgb(15, 23, 42);
+}
+.ret-total-value .money {
+  font-size: 20px;
+  font-weight: 900;
+  color: rgb(26, 42, 108);
+}
+.ret-total-meta {
+  font-size: 12px;
+  color: rgb(100, 116, 139);
+  font-weight: 700;
+}
+
+/* ── زر تأكيد المرتجع ── */
+.ret-confirm-btn {
+  background: rgb(237, 28, 36) !important;
+  border-color: rgb(237, 28, 36) !important;
+  color: rgb(255, 255, 255) !important;
+  font-weight: 800 !important;
+  font-size: 14px !important;
+  padding: 8px 24px !important;
+  height: auto !important;
+}
+.ret-confirm-btn:hover {
+  background: rgb(200, 20, 30) !important;
+  border-color: rgb(200, 20, 30) !important;
+}
+.ret-confirm-btn:disabled {
+  opacity: 0.5 !important;
+}
+
+/* ── زر إلغاء ── */
+.ret-cancel-btn {
+  background: rgb(245, 247, 250) !important;
+  border-color: rgb(207, 214, 223) !important;
+  color: rgb(55, 71, 79) !important;
+  font-weight: 700 !important;
+}
+.ret-cancel-btn:hover {
+  border-color: rgb(154, 165, 177) !important;
+}
+
+/* ── معلومات الفاتورة المختارة ── */
+.ret-sale-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgb(238, 241, 246);
+}
+.ret-sale-info-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ret-sale-info-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ret-sale-tag {
+  background: rgb(26, 42, 108) !important;
+  border-color: rgb(26, 42, 108) !important;
+  color: rgb(255, 255, 255) !important;
+  font-weight: 800 !important;
+  font-size: 14px !important;
+  padding: 4px 14px !important;
+}
+.ret-sale-date {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(100, 116, 139);
+}
+.ret-sale-details {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(55, 71, 79);
+}
+
+/* ── بحث المنتجات (مرتجع سريع) ── */
+.ret-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.ret-search-row .ant-input-affix-wrapper {
+  flex: 1;
+  min-width: 0;
+}
+
+.ret-search-row .camera-scan-trigger.button {
+  height: auto;
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+
+/* ── حالة فارغة متناسقة ── */
+.ret-empty {
+  text-align: center;
+  padding: 30px 16px;
+  color: rgb(154, 165, 177);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ── Responsive ── */
+@media (max-width: 760px) {
+  .ret-date-cards {
+    flex-direction: column;
+  }
+  .ret-date-card {
+    min-width: 100%;
+  }
+  .ret-tabs-wrap {
+    flex-direction: column;
+  }
+  .ret-topbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -1,0 +1,1 @@
+vendor/mysql/mysql-*-winx64.zip filter=lfs diff=lfs merge=lfs -text

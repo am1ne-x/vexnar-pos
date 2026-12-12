@@ -1,0 +1,163 @@
+# docker-compose.yml for Vexnar - Testing & Development
+# Usage:
+#   docker-compose up -d          # Start all services
+#   docker-compose up -d --build  # Rebuild and start
+#   docker-compose logs -f        # View logs
+#   docker-compose down           # Stop and remove
+#   docker-compose down -v        # Stop and remove volumes (data loss!)
+
+version: '3.8'
+
+services:
+  # ----------------------------------------------------------
+  # MySQL Database
+  # ----------------------------------------------------------
+  mysql:
+    image: mysql:8.0
+    container_name: cosmetic-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-RootPass123!}
+      MYSQL_DATABASE: ${DB_NAME:-cosmetic_store}
+      MYSQL_USER: ${DB_USER:-cosmetic_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-AppPass123!}
+      TZ: ${TZ:-Asia/Riyadh}
+    command:
+      - --bind-address=0.0.0.0
+      - --max-connections=200
+      - --innodb-buffer-pool-size=256M
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./src/server/db/migrations:/docker-entrypoint-initdb.d/migrations:ro
+    networks:
+      - cosmetic-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-RootPass123!}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ----------------------------------------------------------
+  # Application (Express Server only - no Electron in Docker)
+  # ----------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: cosmetic-app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-cosmetic_store}
+      DB_USER: ${DB_USER:-cosmetic_user}
+      DB_PASSWORD: ${DB_PASSWORD:-AppPass123!}
+      JWT_SECRET: ${JWT_SECRET:-CHANGE_ME_GENERATE_RANDOM_32_CHARS_MIN}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-CHANGE_ME_GENERATE_RANDOM_32_CHARS_MIN}
+      REQUIRE_AUTH: ${REQUIRE_AUTH:-false}
+      TZ: ${TZ:-Asia/Riyadh}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - cosmetic-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (r) => {if(r.statusCode!==200) process.exit(1)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ----------------------------------------------------------
+  # Test Runner (runs tests and exits)
+  # ----------------------------------------------------------
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: tester
+    container_name: cosmetic-test
+    environment:
+      NODE_ENV: test
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-cosmetic_store}
+      DB_USER: ${DB_USER:-cosmetic_user}
+      DB_PASSWORD: ${DB_PASSWORD:-AppPass123!}
+      JWT_SECRET: ${JWT_SECRET:-test_secret_key_for_testing_only_32chars}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-test_encryption_key_for_testing_32chars}
+      TZ: ${TZ:-Asia/Riyadh}
+    networks:
+      - cosmetic-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # Override command to run tests
+    command: ["npm", "test"]
+    # For E2E tests: command: ["npm", "run", "test:e2e"]
+    profiles:
+      - test
+
+  # ----------------------------------------------------------
+  # Development Server (with hot reload)
+  # ----------------------------------------------------------
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev-deps
+    container_name: cosmetic-dev
+    environment:
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-cosmetic_store}
+      DB_USER: ${DB_USER:-cosmetic_user}
+      DB_PASSWORD: ${DB_PASSWORD:-AppPass123!}
+      JWT_SECRET: ${JWT_SECRET:-dev_secret_key_for_development_only_32chars}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-dev_encryption_key_for_development_32chars}
+      TZ: ${TZ:-Asia/Riyadh}
+    ports:
+      - "3000:3000"
+      - "5173:5173"  # Vite dev server
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/out
+    networks:
+      - cosmetic-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["npm", "run", "dev"]
+    profiles:
+      - dev
+
+# ----------------------------------------------------------
+# Networks
+# ----------------------------------------------------------
+networks:
+  cosmetic-network:
+    driver: bridge
+    name: cosmetic-network
+
+# ----------------------------------------------------------
+# Volumes
+# ----------------------------------------------------------
+volumes:
+  mysql_data:
+    driver: local
+    name: cosmetic-mysql-data
