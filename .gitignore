@@ -20,3 +20,4 @@ vendor/_extract_test/
 tests_out.txt
 electron.vite.config.*.mjs
 .opencode/.fifo-credentials.json
+.local/
