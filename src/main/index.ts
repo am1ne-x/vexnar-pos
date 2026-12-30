@@ -1,10 +1,19 @@
 // ملاحظة أداء: لا نستورد الخادم/قاعدة البيانات/الخدمات هنا.
 // تُحمَّل ديناميكياً بعد ظهور نافذة الإقلاع، فيبدأ البرنامج أسرع بكثير.
 import './env' // يجب أن يبقى أول import — يحمّل .env قبل الخادم وقاعدة البيانات
-import { app, BrowserWindow, dialog, Menu } from 'electron'
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
 import { join } from 'path'
 import { existsSync, readFileSync } from 'fs'
 import { bindingProblemMessage, checkInstalledBinding } from './deviceBinding'
+import {
+  inspectTrial,
+  resolveTrialInstallRoot,
+  touchTrialLastSeen,
+  trialProblemMessage,
+} from './trial'
+import { startTrialWatcher, stopTrialWatcher } from './trialRuntime'
+import { IS_TRIAL_BUILD } from '../common/buildFlags'
+import { TRIAL_CONTACT_PHONE_DISPLAY } from '../common/utils/trial'
 import { getDeviceRole } from './deviceRole'
 import { storedMainLocale } from './language'
 import { findResource } from './resources'
@@ -26,6 +35,13 @@ import {
  * Electron Main Process
  * @see docs/architecture.md:2.1
  */
+
+// نسخة التجربة: برنامج لجهاز واحد. يبقى Express على 127.0.0.1 (خادم الهاتف
+// يمرّر طلبات الشبكة المحلية إليه) مع دور الخادم حتى لا يعمل وضع الجهازين.
+if (IS_TRIAL_BUILD) {
+  process.env.HOST = '127.0.0.1'
+  process.env.VEXNAR_ROLE = 'server'
+}
 
 let mainWindow: BrowserWindow | null = null
 let expressStarted = false
@@ -218,10 +234,41 @@ async function initApp(): Promise<void> {
   // دور الجهاز: خادم (قاعدة محلية) أو عميل (قاعدة الجهاز الرئيسي).
   // العميل لا يشغّل خادم الهاتف ولا الترحيلات، لأن قاعدة البيانات ليست عليه.
   const deviceRole = getDeviceRole()
-  const clientMode = deviceRole === 'client'
+  const clientMode = !IS_TRIAL_BUILD && deviceRole === 'client'
   if (clientMode) {
     process.env.LAN_ENABLED = 'false'
     console.log('[Main] وضع العميل: قاعدة البيانات على الجهاز الرئيسي')
+  }
+
+  // بوابة النسخة التجريبية (يوم واحد): إن انتهت المدة أو عُدّلت السجلات لا يُفتح
+  // البرنامج أصلًا. في النسخة الكاملة لا يكون هناك سجل تجربة فتُخطّى البوابة.
+  const trialRoot = resolveTrialInstallRoot()
+  const trial = inspectTrial(trialRoot)
+  if (trial.edition === 'trial') {
+    if (!trial.active) {
+      console.error('[Main] رُفض التشغيل: نسخة تجريبية غير صالحة —', trial.problem)
+      const { response } = await dialog.showMessageBox({
+        type: 'error',
+        title: 'Vexnar',
+        message: trialProblemMessage(trial.problem),
+        detail: `للطلب هاتفيًا: ${TRIAL_CONTACT_PHONE_DISPLAY}\nأو عبر الموقع: vexnar.pages.dev — إنستقرام: @vexnarr`,
+        buttons: ['اطلب النسخة الكاملة', 'إغلاق'],
+        defaultId: 1,
+        cancelId: 1,
+      })
+      if (response === 0) {
+        try {
+          await shell.openExternal('https://vexnar.pages.dev')
+        } catch {
+          /* تعذّر فتح المتصفح */
+        }
+      }
+      app.exit(1)
+      return
+    }
+    touchTrialLastSeen(trialRoot)
+    startTrialWatcher()
+    console.log(`[Main] نسخة تجريبية — متبقٍ ${Math.ceil(trial.remainingMs / 86400000)} يوم`)
   }
 
   // ربط النسخة بالحاسوب: يمنع نسخ مجلد البرنامج إلى جهاز آخر.
@@ -254,15 +301,38 @@ async function initApp(): Promise<void> {
   } catch {
     /* ستُسجَّل ضمن registerAllIpc */
   }
+  try {
+    const legacyIpc = await import('./legacyImport/ipc')
+    legacyIpc.registerLegacyImportIpc()
+  } catch (err) {
+    console.warn('[Main] تعذر تسجيل قنوات الاستيراد التلقائي:', err instanceof Error ? err.message : String(err))
+  }
 
   // 2) النافذة أولاً (شاشة إقلاع فورية) — قبل أي عمل على قاعدة البيانات
   await createWindow()
   console.log(`[Main] النافذة جاهزة في ${Date.now() - t0}ms`)
 
+  // 2.1) الاستيراد التلقائي من برنامج المحل القديم: قرار التشغيل قبل عرض الواجهة.
+  //      على التثبيت الجديد فقط (بلا علامة انتهاء وقاعدة Vexnar فارغة من المنتجات)
+  //      نُبقي شاشة الإقلاع ظاهرة ريثما نتأكد، ثم تُفتح بوابة التقدّم في الواجهة.
+  let legacyService: typeof import('./legacyImport/service') | null = null
+  let legacyRun = false
+  try {
+    legacyService = await import('./legacyImport/service')
+    legacyRun = await legacyService.prepareLegacyImportGate({ clientMode, trialBuild: IS_TRIAL_BUILD })
+  } catch (err) {
+    console.warn('[Main] تعذر فحص أول تشغيل للاستيراد:', err instanceof Error ? err.message : String(err))
+  }
+
   // 3) الواجهة أولاً: نحمّلها وحدها حتى ترسم بأقصى سرعة (بلا منافسة على المعالج/القرص).
   //    قناة app:launch-id وحدها مسجّلة مسبقاً، وهي كل ما تحتاجه الواجهة قبل أول رسم.
   await loadAppUi()
   console.log(`[Main] الواجهة جاهزة في ${Date.now() - t0}ms`)
+
+  // 3.1) بدء البحث والاستيراد في الخلفية — بوابة الواجهة تعرض التقدّم وتمنع الدخول حتى ينتهي
+  if (legacyRun && legacyService) {
+    void legacyService.startLegacyImport()
+  }
 
   // 4) ثم نسجّل بقية IPC. فور جهوزيتها نُبلّغ الواجهة لإعادة تحميل الإعدادات
   //    (بدل انتظار محاولة فاشلة ثم إعادة محاولة بعد 1.5 ثانية).
@@ -440,6 +510,7 @@ async function finalizeQuit(): Promise<void> {
     clearTimeout(prewarmTimer)
     prewarmTimer = null
   }
+  stopTrialWatcher()
   if (networkMonitorStarted) {
     const { stopNetworkMonitor } = await import('./services/network.service').catch(() => ({
       stopNetworkMonitor: () => {},

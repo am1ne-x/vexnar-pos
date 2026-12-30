@@ -1,6 +1,7 @@
 ﻿node_modules/
 out/
 dist/
+dist-trial/
 .env
 .env.*
 !.env.example
@@ -16,6 +17,7 @@ playwright-report/
 test-results/
 delivery/
 delivery-old-*/
+/trial/
 vendor/_extract_test/
 tests_out.txt
 electron.vite.config.*.mjs

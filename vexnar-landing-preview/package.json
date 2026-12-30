@@ -1,0 +1,17 @@
+{
+  "name": "vexnar-landing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "صفحة هبوط Vexnar مع استقبال الطلبات عبر Cloudflare Pages Functions وD1 ومزامنتها مع Google Sheets.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "dev": "wrangler pages dev",
+    "db:migrate:remote": "wrangler d1 execute vexnar-orders --remote --file=migrations/0001_orders.sql",
+    "deploy:site": "wrangler pages deploy site --project-name vexnar",
+    "deploy:sync": "wrangler deploy --config sync-worker/wrangler.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

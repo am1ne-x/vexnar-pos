@@ -9,6 +9,8 @@ import 'dayjs/locale/ar'
 import 'dayjs/locale/fr'
 import { AppRoutes } from './routes'
 import { PhoneIntro } from './components/phone/PhoneIntro'
+import { TrialNotice } from './components/trial/TrialNotice'
+import { LegacyImportGate } from './components/legacyImport/LegacyImportGate'
 import { theme } from './styles/theme'
 import './styles/global.css'
 import './styles/mobile.css'
@@ -272,8 +274,11 @@ export default function App() {
         theme={dynamicTheme}
       >
         <AntApp>
+          <TrialNotice />
           <ConnectionWrapper>
-            <AppRoutes />
+            <LegacyImportGate>
+              <AppRoutes />
+            </LegacyImportGate>
           </ConnectionWrapper>
           <PhoneIntro />
         </AntApp>

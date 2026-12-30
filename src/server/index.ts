@@ -1,4 +1,5 @@
 import app from './app'
+import { IS_TRIAL_BUILD } from '../common/buildFlags'
 import { getConnectionInfo } from './db/knexfile'
 import { checkConnection } from './db/connection'
 
@@ -15,6 +16,7 @@ function resolvePort(): number {
 // أمان: الافتراضي 127.0.0.1 (local only). للـ LAN صرح BIND_LAN=true أو HOST=0.0.0.0
 // راجع docs/architecture.md:2.1 + docs/security: firewall
 function resolveHost(): string {
+  if (IS_TRIAL_BUILD) return '127.0.0.1'
   if (process.env.HOST) return process.env.HOST
   if (process.env.BIND_LAN === 'true' || process.env.LAN_ENABLED === 'true') return '0.0.0.0'
   return '127.0.0.1'

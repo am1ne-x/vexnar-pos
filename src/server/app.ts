@@ -5,6 +5,7 @@ import compression from 'compression'
 import rateLimit from 'express-rate-limit'
 import { errorHandler, notFoundHandler, AppError } from './middleware/errorHandler'
 import { authStub, authenticate, verifyToken } from './middleware/auth'
+import { trialGuard } from './middleware/trialGuard'
 import { setI18nLocale } from '../common/i18n'
 
 // Routers
@@ -198,6 +199,9 @@ app.get('/api/health', (_req, res) => {
 app.get('/health', (_req, res) => {
   res.json({ success: true, messageAr: 'الخادم يعمل' })
 })
+
+// بوابة النسخة التجريبية: بعد انتهاء يوم واحد (24 ساعة) تُرفض كل طلبات /api (بما فيها الهاتف).
+app.use(trialGuard)
 
 // Auth routes مع rate limiting
 app.use('/api/auth', authLimiter, authRouter)

@@ -39,6 +39,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { api, isWebMode } from '../api/client'
 import { useAuthStore } from '../stores/authStore'
 import { useLocaleStore } from '../stores/localeStore'
@@ -358,6 +359,7 @@ export const Settings: React.FC = () => {
   const [formInvoiceTax] = Form.useForm<Record<string, unknown>>()
   const [formSecurityPolicy] = Form.useForm<Record<string, unknown>>()
   const refreshSettingsStore = useSettingsStore((s) => s.refresh)
+  const queryClient = useQueryClient()
   const clearDbPassword = Form.useWatch('dbPasswordClear', formNet)
   const autoBarcode = Form.useWatch('inventory_auto_barcode', formInventory)
   const debtAlerts = Form.useWatch('alerts_debt', formAlerts)
@@ -377,6 +379,7 @@ export const Settings: React.FC = () => {
   const [languageSaving, setLanguageSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [legacyImporting, setLegacyImporting] = useState(false)
   const [dataVersion, setDataVersion] = useState(0)
 
   // مصدر إعدادات الاتصال: من الإعدادات المحمّلة، أو من فحص الصحة في وضع الإنقاذ
@@ -405,6 +408,36 @@ export const Settings: React.FC = () => {
   useEffect(() => {
     if (currentUser?.username) formAccount.setFieldsValue({ username: currentUser.username })
   }, [currentUser?.username, formAccount])
+
+  const importLegacySpreadsheet = async (): Promise<void> => {
+    const bridge = (window as unknown as {
+      api?: {
+        legacyImport?: {
+          importFromFile: () => Promise<{ ok: boolean; canceled?: boolean; imported?: number; skipped?: number; error?: string }>
+        }
+      }
+    }).api?.legacyImport
+    if (!bridge) {
+      message.warning(t('هذه الميزة متاحة في تطبيق سطح المكتب فقط'))
+      return
+    }
+    setLegacyImporting(true)
+    try {
+      const res = await bridge.importFromFile()
+      if (res?.canceled) return
+      if (!res?.ok) {
+        message.error(res?.error || t('تعذر استيراد الملف'))
+        return
+      }
+      const skippedPart = res.skipped ? ` — ${t('تم تجاهل {n}', { n: res.skipped })}` : ''
+      message.success(t('تم استيراد {n} منتجًا', { n: res.imported ?? 0 }) + skippedPart)
+      void queryClient.invalidateQueries()
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : t('تعذر استيراد الملف'))
+    } finally {
+      setLegacyImporting(false)
+    }
+  }
 
   const markDirty = (key: SettingsKey) => {
     setDirty((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
@@ -1462,6 +1495,18 @@ export const Settings: React.FC = () => {
           <span>{testResult.message}</span>
         </div>
       )}
+
+      <section className="settings-group">
+        <div className="settings-group-title">{t('استيراد المنتجات من برنامج قديم')}</div>
+        <SettingsRow
+          label={t('استيراد من ملف Excel / CSV')}
+          desc={t('صدّر قائمة المنتجات من البرنامج القديم إلى Excel أو CSV ثم اختر الملف لاستيراد المنتجات والمخزون. لا يُعدَّل البرنامج القديم.')}
+        >
+          <Button loading={legacyImporting} onClick={() => void importLegacySpreadsheet()}>
+            {t('اختيار ملف واستيراد')}
+          </Button>
+        </SettingsRow>
+      </section>
 
       {footer('database', () => void saveNetwork(), {
         reset: () => resetForm('database', formNet),

@@ -818,6 +818,8 @@ namespace VexnarUninstaller
             links.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Vexnar.lnk"));
             links.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Vexnar.lnk"));
             links.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "كوسميتيك.lnk"));
+            links.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "فيديو تدريب Vexnar.lnk"));
+            links.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vexnar-Readme.txt"));
 
             foreach (string dir in new string[]
             {
@@ -1202,6 +1204,29 @@ namespace VexnarUninstaller
             report.AppendLine("السجل: " + Log.FilePath);
 
             Log.Write(report.ToString());
+
+            // نسخة سطح المكتب من أداة الإزالة (الخاصة بالتجربة) تحذف نفسها بعد الإغلاق.
+            // لا تُطبَّق على النسخة الموجودة على فلاشة USB حتى لا تُحذف من الفلاشة.
+            try
+            {
+                string self = Process.GetCurrentProcess().MainModule.FileName;
+                string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (!string.IsNullOrEmpty(self) && !string.IsNullOrEmpty(desktopDir) &&
+                    self.StartsWith(desktopDir, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(self))
+                {
+                    ProcessStartInfo cleanup = new ProcessStartInfo(
+                        "cmd.exe",
+                        "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + self + "\"");
+                    cleanup.CreateNoWindow = true;
+                    cleanup.WindowStyle = ProcessWindowStyle.Hidden;
+                    cleanup.UseShellExecute = false;
+                    Process.Start(cleanup);
+                }
+            }
+            catch
+            {
+            }
+
             if (!quiet)
             {
                 MessageBox.Show(

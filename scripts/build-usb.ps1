@@ -25,7 +25,7 @@ Write-Host '[1/6] compiling launcher'
 & $csc /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ "/win32icon:$icon" "/out:$launcherExe" `
   /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
   /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Web.Extensions.dll `
-  "$launcherDir\Launcher.cs" "$launcherDir\LauncherCore.cs" "$launcherDir\DeviceBinding.cs" "$launcherDir\AssemblyInfo.cs"
+  "$launcherDir\Launcher.cs" "$launcherDir\LauncherCore.cs" "$launcherDir\DeviceBinding.cs" "$launcherDir\Trial.cs" "$launcherDir\AssemblyInfo.cs"
 if ($LASTEXITCODE -ne 0) { throw "launcher compilation failed: $LASTEXITCODE" }
 
 Write-Host '[1b/6] compiling uninstaller'

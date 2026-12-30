@@ -1,0 +1,236 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Input, Spin } from 'antd'
+import { t } from '../../../common/i18n'
+import type { LegacyImportState } from '../../../common/legacyImport'
+import './legacyImport.css'
+
+interface LegacyImportBridge {
+  status: () => Promise<LegacyImportState>
+  onStatus?: (cb: (state: LegacyImportState) => void) => () => void
+  submitPassword: (password: string) => Promise<{ ok: boolean; error?: string }>
+  importFromFile: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
+  skip: () => Promise<boolean>
+}
+
+function getBridge(): LegacyImportBridge | null {
+  try {
+    const w = window as unknown as { api?: { legacyImport?: LegacyImportBridge } }
+    return w.api?.legacyImport ?? null
+  } catch {
+    return null
+  }
+}
+
+const Brand: React.FC = () => (
+  <div className="legacy-import-brand">
+    <div className="legacy-import-logo">Vexnar</div>
+  </div>
+)
+
+const ProgressScreen: React.FC<{ state: LegacyImportState }> = ({ state }) => (
+  <div className="legacy-import-screen" dir="rtl">
+    <Brand />
+    <div className="legacy-import-card legacy-import-card--center">
+      {state.phase === 'importing' ? (
+        <div className="legacy-import-check">✓</div>
+      ) : (
+        <Spin size="large" />
+      )}
+      <div className="legacy-import-title">
+        {state.phase === 'importing' ? t('جارٍ نقل بيانات المحل') : t('البحث عن بيانات المحل')}
+      </div>
+      <div className="legacy-import-step">{state.step || t('جارٍ تجهيز بيانات المحل...')}</div>
+      <div className="legacy-import-hint">
+        {t('يتم نسخ المنتجات والمخزون فقط دون تعديل برنامجك القديم. لا تغلق البرنامج.')}
+      </div>
+    </div>
+  </div>
+)
+
+const ActionScreen: React.FC<{
+  state: LegacyImportState
+  api: LegacyImportBridge
+}> = ({ state, api }) => {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState<'' | 'password' | 'file' | 'skip'>('')
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const needsPassword = state.phase === 'needs-password'
+
+  const submitPassword = async (): Promise<void> => {
+    if (!password.trim()) {
+      setError(t('أدخل كلمة السر أولًا'))
+      return
+    }
+    setBusy('password')
+    setError('')
+    setInfo('')
+    try {
+      const res = await api.submitPassword(password)
+      if (!res.ok) setError(res.error || t('تعذّر فتح القاعدة بهذه الكلمة'))
+      else setPassword('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('تعذّر فتح القاعدة'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const chooseFile = async (): Promise<void> => {
+    setBusy('file')
+    setError('')
+    setInfo('')
+    try {
+      const res = await api.importFromFile()
+      if (res?.canceled) return
+      if (!res?.ok) setError(res?.error || t('تعذر استيراد الملف'))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('تعذر استيراد الملف'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const skip = async (): Promise<void> => {
+    setBusy('skip')
+    setError('')
+    try {
+      await api.skip()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('تعذر التخطي'))
+      setBusy('')
+    }
+  }
+
+  return (
+    <div className="legacy-import-screen" dir="rtl">
+      <Brand />
+      <div className="legacy-import-card">
+        <div className="legacy-import-title">
+          {needsPassword ? t('قاعدة بيانات البرنامج القديم محمية') : t('استيراد المنتجات من ملف')}
+        </div>
+        <div className="legacy-import-step">
+          {state.step ||
+            (needsPassword
+              ? t('وُجدت قاعدة بيانات مشفّرة. يمكنك تجربة كلمة سرها، أو تصدير المنتجات من البرنامج القديم واستيرادها من ملف.')
+              : t('وُجدت قاعدة بيانات لا تُقرأ تلقائيًا. صدّر المنتجات من البرنامج القديم إلى Excel أو CSV ثم اختر الملف هنا.'))}
+        </div>
+        {state.sourceName ? (
+          <div className="legacy-import-source">
+            <span>{t('المصدر')}:</span> <bdi>{state.sourceName}</bdi>
+          </div>
+        ) : null}
+
+        {needsPassword ? (
+          <>
+            <div className="legacy-import-field">
+              <label htmlFor="legacy-import-password">{t('كلمة سر قاعدة البيانات القديمة')}</label>
+              <Input.Password
+                id="legacy-import-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onPressEnter={() => void submitPassword()}
+                placeholder={t('كلمة السر')}
+                autoComplete="off"
+                disabled={busy !== ''}
+              />
+            </div>
+            <Button
+              type="primary"
+              block
+              loading={busy === 'password'}
+              disabled={busy !== ''}
+              onClick={() => void submitPassword()}
+            >
+              {t('محاولة الفتح')}
+            </Button>
+          </>
+        ) : null}
+
+        <div className="legacy-import-divider">
+          <span>{needsPassword ? t('أو') : ''}</span>
+        </div>
+
+        <Button
+          type={needsPassword ? 'default' : 'primary'}
+          block
+          loading={busy === 'file'}
+          disabled={busy !== ''}
+          onClick={() => void chooseFile()}
+        >
+          {t('استيراد من ملف Excel / CSV')}
+        </Button>
+        <div className="legacy-import-hint legacy-import-hint--small">
+          {t('من البرنامج القديم: صدّر قائمة المنتجات إلى Excel أو CSV ثم اختر الملف (.xlsx أو .csv).')}
+        </div>
+
+        {error ? <Alert type="error" showIcon message={error} className="legacy-import-alert" /> : null}
+        {info ? <Alert type="info" showIcon message={info} className="legacy-import-alert" /> : null}
+
+        <div className="legacy-import-actions">
+          <Button type="link" loading={busy === 'skip'} disabled={busy !== ''} onClick={() => void skip()}>
+            {t('تخطي الآن وفتح البرنامج')}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * بوابة أول تشغيل: تمنع الدخول إلى البرنامج أثناء البحث/الاستيراد التلقائي من
+ * قاعدة بيانات المحل القديم، وتعرض التقدّم. بعد الانتهاء (أو في كل تشغيل لاحق)
+ * تعرض التطبيق مباشرة. في الويب أو عند غياب الجسر تعرض التطبيق دون أي تأخير.
+ */
+export const LegacyImportGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const apiRef = useRef<LegacyImportBridge | null>(getBridge())
+  const [checked, setChecked] = useState(() => !apiRef.current)
+  const [state, setState] = useState<LegacyImportState | null>(null)
+
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api) {
+      setChecked(true)
+      return
+    }
+    let cancelled = false
+    const unsubscribe = api.onStatus?.((next) => {
+      if (!cancelled) setState(next)
+    })
+    void api
+      .status()
+      .then((next) => {
+        if (!cancelled) {
+          setState(next)
+          setChecked(true)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setChecked(true)
+      })
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [])
+
+  if (!checked) {
+    return (
+      <div className="legacy-import-screen" dir="rtl">
+        <Brand />
+        <div className="legacy-import-card legacy-import-card--center">
+          <Spin size="large" />
+        </div>
+      </div>
+    )
+  }
+
+  const phase = state?.phase ?? 'idle'
+  if (phase === 'scanning' || phase === 'importing') {
+    return <ProgressScreen state={state!} />
+  }
+  if ((phase === 'needs-password' || phase === 'needs-file') && apiRef.current) {
+    return <ActionScreen state={state!} api={apiRef.current} />
+  }
+  return <>{children}</>
+}

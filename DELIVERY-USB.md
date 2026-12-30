@@ -361,3 +361,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\provision-usb.ps1 -D
 - `src\main\env.ts` — قراءة `.env` من مجلد البرنامج.
 - `electron-builder.yml` و`package.json` — `asInvoker` بدل طلب صلاحيات المدير.
 - `tools\_test\` — سكربتات التحقق المستخدمة.
+
+## تثبيت النسخة الكاملة فوق نسخة تجريبية [2026-12-22]
+
+- النسخة التجريبية (يوم واحد) تضع `edition.txt` بقيمة `trial` في `%LOCALAPPDATA%\Vexnar` وسجل تجربة في `HKCU\Software\Vexnar\Trial` و`%APPDATA%\Vexnar\trial.dat` و`%PROGRAMDATA%\Vexnar\trial.dat`.
+- عند تشغيل فلاشة النسخة الكاملة (المشغّل الكامل الجديد) على حاسوب فيه تثبيت تجريبي: إن كان تطبيق Vexnar يعمل يظهر خطأ «أغلق النسخة التجريبية أولًا»؛ وإلا يُحذف تثبيت التجربة كاملًا ومعه `%APPDATA%\Vexnar` وسجل التجربة من الريجستري وProgramData واختصار فيديو التدريب و`Vexnar-Readme.txt` و`إزالة-Vexnar.exe` من سطح المكتب، ثم يُثبَّت Vexnar تثبيتًا كاملًا جديدًا ويكتب `edition.txt=full` (التفاصيل في `DELIVERY-TRIAL.md`).
+- المشغّل التجريبي يرفض العمل إذا كانت النسخة الكاملة مثبتة على الحاسوب.
+- حزمة `delivery` أُعيد بناؤها [2026-12-22] بالإصدار `1.0.0+20261222-1805` ورقم `VX-20261222-1805` (بعد نقل الحزمة السابقة إلى `delivery-old-20261222-*`)؛ فلاشة `E:` لم تُحدَّث لأنها غير موصولة.

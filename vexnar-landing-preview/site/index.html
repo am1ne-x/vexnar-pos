@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08172d">
+  <meta name="description" content="Vexnar برنامج إدارة المحلات: المبيعات والمخزون والديون والأرباح والطباعة. تثبيت مباشر في محلك — تلمسان. ادفع عند التثبيت.">
+  <title>Vexnar | إدارة محلك بسهولة ووضوح</title>
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var config = window.VEXNAR_CONFIG || {};
+      var pixelId = String(config.metaPixelId || "").trim();
+      if (!/^\d{15,16}$/.test(pixelId)) return;
+      !function (f, b, e, v, n, t, s) {
+        if (f.fbq) return;
+        n = f.fbq = function () {
+          n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+        };
+        if (!f._fbq) f._fbq = n;
+        n.push = n;
+        n.loaded = true;
+        n.version = "2.0";
+        n.queue = [];
+        t = b.createElement(e);
+        t.async = true;
+        t.src = v;
+        s = b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t, s);
+      }(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js");
+      window.fbq("init", pixelId);
+      window.fbq("track", "PageView");
+    })();
+  </script>
+  <link rel="icon" href="assets/vexnar-logo.png" type="image/png">
+  <style>
+    @font-face { font-family: "Tajawal"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/tajawal-400.ttf") format("truetype"); }
+    @font-face { font-family: "Tajawal"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/tajawal-500.ttf") format("truetype"); }
+    @font-face { font-family: "Tajawal"; font-style: normal; font-weight: 700; font-display: swap; src: url("assets/fonts/tajawal-700.ttf") format("truetype"); }
+    @font-face { font-family: "Tajawal"; font-style: normal; font-weight: 800; font-display: swap; src: url("assets/fonts/tajawal-800.ttf") format("truetype"); }
+    @font-face { font-family: "Tajawal"; font-style: normal; font-weight: 900; font-display: swap; src: url("assets/fonts/tajawal-900.ttf") format("truetype"); }
+
+    :root {
+      --navy: #12304d;
+      --navy-2: #1a4267;
+      --blue: #1769d2;
+      --blue-dark: #1055ae;
+      --cyan: #149dc7;
+      --orange: #f3a62c;
+      --ink: #17324d;
+      --muted: #65778b;
+      --line: #e1e9f2;
+      --soft: #f5f8fc;
+      --white: #fff;
+      --success: #12805c;
+      --danger: #c53943;
+      --radius: 20px;
+      --shadow: 0 16px 45px rgba(23, 50, 77, .09);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 92px; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--white);
+      font-family: "Tajawal", Tahoma, "Segoe UI", Arial, sans-serif;
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+    button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
+    img { display: block; max-width: 100%; }
+    button { cursor: pointer; }
+    section { position: relative; }
+    .container { width: min(1140px, calc(100% - 40px)); margin-inline: auto; }
+    .section { padding: 86px 0; }
+    .section-soft { background: var(--soft); }
+    .center { text-align: center; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .02em;
+    }
+    .eyebrow::before { content: ""; width: 22px; height: 3px; border-radius: 9px; background: var(--cyan); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 22px; font-size: clamp(34px, 5vw, 60px); line-height: 1.3; letter-spacing: -.04em; }
+    h2 { margin-bottom: 16px; font-size: clamp(27px, 3.3vw, 40px); line-height: 1.4; letter-spacing: -.025em; }
+    h3 { line-height: 1.5; }
+    .section-head { max-width: 690px; margin: 0 auto 42px; text-align: center; }
+    .section-head p { margin-bottom: 0; color: var(--muted); font-size: 17px; }
+    .highlight { color: var(--blue); }
+    .btn {
+      display: inline-flex;
+      min-height: 52px;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 24px;
+      border: 1px solid transparent;
+      border-radius: 13px;
+      font-weight: 800;
+      transition: transform .2s, box-shadow .2s, background .2s;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+    .btn-primary { color: var(--white); background: var(--blue); box-shadow: 0 9px 22px rgba(23, 105, 210, .2); }
+    .btn-primary:hover { background: var(--blue-dark); box-shadow: 0 12px 26px rgba(23, 105, 210, .26); }
+    .btn-light { color: var(--navy); background: var(--white); }
+    .btn-outline { color: var(--navy); border-color: #cbd9e8; background: rgba(255,255,255,.75); }
+    .btn-outline:hover { background: var(--white); border-color: #a9c3df; }
+    .btn-block { width: 100%; }
+    .arrow { font-size: 20px; line-height: 1; }
+
+    .topbar {
+      position: sticky;
+      z-index: 50;
+      top: 0;
+      color: var(--navy);
+      background: rgba(255, 255, 255, .94);
+      border-bottom: 1px solid rgba(218, 228, 239, .9);
+      box-shadow: 0 4px 20px rgba(23, 50, 77, .035);
+      backdrop-filter: blur(14px);
+    }
+    .nav { min-height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 25px; font-weight: 900; letter-spacing: -.03em; }
+    .brand img { width: 43px; height: 43px; object-fit: contain; }
+    .brand small { display: block; color: var(--muted); font-size: 10px; font-weight: 500; letter-spacing: 0; line-height: 1; }
+    .nav-links { display: flex; align-items: center; gap: 26px; color: #5d7187; font-size: 14px; }
+    .nav-links a:hover { color: var(--blue); }
+    .nav .btn { min-height: 42px; padding: 8px 19px; font-size: 14px; }
+
+    .hero { overflow: hidden; padding: 66px 0 82px; color: var(--ink); background: linear-gradient(145deg, #fbfdff 0%, #eef5fd 58%, #f8fbff 100%); }
+    .hero::before, .hero::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; filter: blur(2px); }
+    .hero::before { width: 650px; height: 650px; top: -360px; right: -220px; background: radial-gradient(circle, rgba(23,105,210,.12), transparent 68%); }
+    .hero::after { width: 600px; height: 600px; bottom: -430px; left: -150px; background: radial-gradient(circle, rgba(20,157,199,.08), transparent 68%); }
+    .hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: 1.02fr .98fr; align-items: center; gap: 65px; }
+    .offer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 23px;
+      padding: 7px 13px;
+      color: #315a82;
+      background: rgba(255, 255, 255, .82);
+      border: 1px solid #d6e5f4;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .offer-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 0 5px rgba(20,157,199,.1); }
+    .hero-copy > p { max-width: 600px; margin-bottom: 27px; color: var(--muted); font-size: 18px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 30px; }
+    .hero-assurances { display: flex; flex-wrap: wrap; gap: 12px 22px; padding: 0; margin: 0; list-style: none; color: #5b7086; font-size: 13px; }
+    .hero-assurances li { display: flex; align-items: center; gap: 7px; }
+    .check { display: inline-grid; width: 20px; height: 20px; place-items: center; flex: 0 0 auto; color: #087d9f; background: #ddf3fa; border-radius: 50%; font-size: 12px; font-weight: 900; }
+
+    .product-visual { position: relative; padding: 24px 0 32px; }
+    .dashboard {
+      overflow: hidden;
+      color: var(--ink);
+      background: #f5f8fc;
+      border: 1px solid rgba(255,255,255,.25);
+      border-radius: 22px;
+      box-shadow: 0 25px 60px rgba(23, 50, 77, .16);
+      transform: rotate(-1deg);
+    }
+    .dashboard-shot { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; object-position: top; background: #f5f8fc; }
+    .dash-top { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e8eef5; direction: ltr; }
+    .dash-top i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #d9e1ec; }
+    .dash-top span { margin-left: auto; color: #8b98aa; font-size: 8px; }
+    .dash-body { display: grid; grid-template-columns: 86px 1fr; min-height: 295px; direction: ltr; }
+    .dash-side { padding: 16px 11px; color: #fff; background: #102a50; }
+    .dash-logo { margin-bottom: 23px; color: #fff; font-size: 12px; font-weight: 900; }
+    .dash-side i { display: block; height: 7px; margin: 14px 0; border-radius: 4px; background: rgba(255,255,255,.12); }
+    .dash-side i:first-of-type { background: var(--cyan); }
+    .dash-main { padding: 17px; direction: rtl; }
+    .dash-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 11px; font-weight: 800; }
+    .dash-title b { padding: 5px 8px; color: #fff; background: var(--blue); border-radius: 5px; font-size: 7px; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi { padding: 10px; background: #fff; border: 1px solid #e5ebf3; border-radius: 9px; }
+    .kpi small { display: block; color: #8290a3; font-size: 7px; }
+    .kpi strong { display: block; margin-top: 3px; color: #173056; font-size: 11px; }
+    .kpi:nth-child(2) strong { color: var(--success); }
+    .dash-panels { display: grid; grid-template-columns: 1.3fr .7fr; gap: 8px; margin-top: 10px; }
+    .dash-panel { min-height: 130px; padding: 10px; background: #fff; border: 1px solid #e5ebf3; border-radius: 9px; }
+    .dash-panel > small { color: #607089; font-size: 7px; font-weight: 700; }
+    .bars { display: flex; height: 80px; align-items: end; gap: 7px; padding-top: 12px; direction: ltr; }
+    .bars i { flex: 1; min-width: 5px; background: linear-gradient(#39c6f1, #1769e0); border-radius: 3px 3px 0 0; }
+    .stock-row { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
+    .stock-row i { width: 17px; height: 17px; border-radius: 4px; background: #e8f1ff; }
+    .stock-row span { height: 5px; flex: 1; border-radius: 4px; background: #e6ecf4; }
+    .visual-note { position: absolute; bottom: 0; left: 12px; color: #71859b; font-size: 10px; }
+    .price-float {
+      position: absolute;
+      right: -24px;
+      bottom: 3px;
+      min-width: 185px;
+      padding: 15px 20px;
+      color: var(--navy);
+      background: var(--white);
+      border: 1px solid #e4ebf5;
+      border-radius: 17px;
+      box-shadow: var(--shadow);
+      transform: rotate(2deg);
+    }
+    .price-float small { display: block; color: var(--blue); font-size: 11px; font-weight: 800; }
+    .price-float strong { font-size: 26px; line-height: 1.4; }
+    .price-float del { margin-right: 7px; color: #8d99aa; font-size: 12px; }
+
+    .quick-strip { border-bottom: 1px solid var(--line); background: #fff; }
+    .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .quick-item { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 23px 20px; }
+    .quick-item + .quick-item { border-right: 1px solid var(--line); }
+    .quick-icon { display: grid; width: 40px; height: 40px; place-items: center; color: var(--blue); background: #edf4ff; border-radius: 12px; font-size: 20px; }
+    .quick-item strong { display: block; font-size: 14px; }
+    .quick-item small { display: block; color: var(--muted); font-size: 11px; }
+
+    .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .feature-card { padding: 27px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); transition: transform .2s, box-shadow .2s, border-color .2s; }
+    .feature-card:hover { transform: translateY(-3px); border-color: #c7dcef; box-shadow: 0 12px 30px rgba(23, 50, 77, .06); }
+    .feature-icon { display: grid; width: 50px; height: 50px; margin-bottom: 19px; place-items: center; color: var(--blue); background: #eaf3fd; border-radius: 14px; }
+    .feature-icon svg, .quick-icon svg, .order-benefit svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .quick-icon svg { width: 21px; height: 21px; }
+    .feature-card h3 { margin-bottom: 9px; font-size: 18px; }
+    .feature-card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    .video-grid { display: grid; grid-template-columns: .8fr 1.2fr; align-items: center; gap: 55px; }
+    .video-copy p { color: var(--muted); }
+    .video-points { padding: 0; list-style: none; }
+    .video-points li { display: flex; gap: 10px; margin: 12px 0; font-size: 14px; font-weight: 700; }
+    .video-points li::before { content: "✓"; color: var(--blue); font-weight: 900; }
+    .video-placeholder {
+      position: relative;
+      display: grid;
+      min-height: 340px;
+      place-items: center;
+      overflow: hidden;
+      color: #fff;
+      background: linear-gradient(145deg, #102a50, #071427);
+      border-radius: 25px;
+      box-shadow: var(--shadow);
+    }
+    .video-placeholder::before { content: ""; position: absolute; width: 300px; height: 300px; border: 1px solid rgba(55,200,245,.14); border-radius: 50%; box-shadow: 0 0 0 50px rgba(55,200,245,.025), 0 0 0 100px rgba(55,200,245,.02); }
+    .play { position: relative; display: grid; width: 82px; height: 82px; place-items: center; padding-right: 5px; color: var(--navy); background: var(--cyan); border: 8px solid rgba(255,255,255,.12); border-radius: 50%; background-clip: padding-box; font-size: 27px; }
+    .video-caption { position: absolute; right: 24px; bottom: 20px; left: 24px; text-align: center; color: #b9c9dc; font-size: 12px; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; counter-reset: steps; }
+    .step { position: relative; padding: 28px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); counter-increment: steps; }
+    .step::before { content: "0" counter(steps); display: block; margin-bottom: 16px; color: var(--blue); font-size: 30px; font-weight: 900; line-height: 1; }
+    .step h3 { margin-bottom: 8px; }
+    .step p { margin: 0; color: var(--muted); font-size: 14px; }
+    .shops { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 900px; margin: 32px auto 0; }
+    .shops span { padding: 9px 16px; color: #29415f; background: #fff; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; font-weight: 700; }
+
+    .pricing { color: var(--ink); background: #eef5fc; border-top: 1px solid #e3edf7; border-bottom: 1px solid #e3edf7; }
+    .pricing-grid { display: grid; grid-template-columns: 1fr .85fr; align-items: center; gap: 70px; }
+    .pricing-copy > p { color: var(--muted); }
+    .included { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; padding: 0; margin: 26px 0 0; list-style: none; }
+    .included li { display: flex; align-items: flex-start; gap: 9px; color: #3b536d; font-size: 14px; }
+    .included li::before { content: "✓"; color: var(--blue); font-weight: 900; }
+    .price-card { padding: 34px; color: var(--ink); background: #fff; border: 1px solid #dfeaf5; border-radius: 23px; box-shadow: var(--shadow); }
+    .price-badge { display: inline-block; padding: 5px 11px; color: #9a5a00; background: #fff2d9; border-radius: 99px; font-size: 12px; font-weight: 800; }
+    .price-card h3 { margin: 17px 0 5px; font-size: 22px; }
+    .price-now { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; color: var(--blue); }
+    .price-now strong { font-size: 48px; line-height: 1.2; letter-spacing: -.04em; }
+    .price-now span { font-size: 18px; font-weight: 800; }
+    .price-old { margin-bottom: 18px; color: var(--muted); font-size: 13px; }
+    .price-card hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
+    .price-notes { padding: 0; margin: 0 0 22px; list-style: none; color: var(--muted); font-size: 13px; }
+    .price-notes li { margin: 7px 0; }
+    .price-notes li::before { content: "•"; margin-left: 8px; color: var(--blue); }
+    .price-footnote { margin: 12px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
+
+    .faq-list { max-width: 830px; margin: auto; }
+    .faq-list details { background: #fff; border: 1px solid var(--line); border-radius: 15px; }
+    .faq-list details + details { margin-top: 11px; }
+    .faq-list summary { position: relative; padding: 19px 22px 19px 52px; cursor: pointer; font-weight: 800; list-style: none; }
+    .faq-list summary::-webkit-details-marker { display: none; }
+    .faq-list summary::after { content: "+"; position: absolute; left: 20px; top: 15px; color: var(--blue); font-size: 25px; font-weight: 400; }
+    .faq-list details[open] summary::after { content: "−"; }
+    .faq-list details p { margin: 0; padding: 0 22px 20px; color: var(--muted); font-size: 14px; }
+
+    .order-section { overflow: hidden; padding: 86px 0; background: linear-gradient(145deg, #edf5ff, #f8fbff); }
+    .order-grid { display: grid; grid-template-columns: .75fr 1.25fr; align-items: start; gap: 55px; }
+    .order-copy { padding-top: 20px; }
+    .order-copy p { color: var(--muted); }
+    .order-benefits { margin-top: 28px; }
+    .order-benefit { display: flex; gap: 13px; margin: 18px 0; }
+    .order-benefit b { display: grid; width: 38px; height: 38px; place-items: center; flex: 0 0 auto; color: var(--blue); background: #fff; border-radius: 11px; box-shadow: 0 5px 15px rgba(30,70,120,.08); }
+    .order-benefit strong { display: block; font-size: 14px; }
+    .order-benefit small { color: var(--muted); font-size: 12px; }
+    .form-card { padding: 32px; background: #fff; border: 1px solid #e1eaf5; border-radius: 25px; box-shadow: var(--shadow); }
+    .form-card h3 { margin-bottom: 5px; font-size: 23px; }
+    .form-intro { margin-bottom: 20px; color: var(--muted); font-size: 13px; }
+    .form-error { display: flex; gap: 9px; margin: 0 0 17px; padding: 12px 14px; color: #8e242c; background: #fff1f2; border: 1px solid #f3c4c8; border-radius: 12px; font-size: 12px; line-height: 1.8; }
+    .form-error[hidden] { display: none; }
+    .form-error a { color: #8e242c; font-weight: 800; text-decoration: underline; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 17px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field-full { grid-column: 1 / -1; }
+    .field label { font-size: 13px; font-weight: 800; }
+    .required { color: var(--danger); }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      min-height: 49px;
+      padding: 11px 13px;
+      color: var(--ink);
+      background: #fbfcfe;
+      border: 1px solid #d8e1ed;
+      border-radius: 11px;
+      outline: none;
+      transition: border .2s, box-shadow .2s;
+    }
+    .field textarea { min-height: 88px; resize: vertical; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(23,105,224,.1); }
+    .field input::placeholder, .field textarea::placeholder { color: #9aa7b8; }
+    .field select:disabled { color: #9aa7b8; background: #f2f4f7; cursor: not-allowed; }
+    .field-error { display: none; color: var(--danger); font-size: 11px; }
+    .field.invalid .field-error { display: block; }
+    .field.invalid input, .field.invalid select { border-color: var(--danger); }
+    .phone-input { direction: ltr; text-align: right; }
+    .consent { display: flex; align-items: flex-start; gap: 9px; margin: 19px 0; color: var(--muted); font-size: 12px; cursor: pointer; }
+    .consent input { width: 17px; height: 17px; margin-top: 4px; accent-color: var(--blue); }
+    .consent.invalid { color: var(--danger); }
+    .form-privacy { margin: 13px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
+    .honeypot { position: absolute !important; right: -9999px !important; opacity: 0; pointer-events: none; }
+    .success { display: none; padding: 28px 10px; text-align: center; }
+    .success-icon { display: grid; width: 70px; height: 70px; margin: 0 auto 20px; place-items: center; color: #fff; background: var(--success); border-radius: 50%; font-size: 32px; }
+    .success h3 { font-size: 25px; }
+    .success p { color: var(--muted); }
+    .order-ref { display: inline-block; margin: 5px 0 20px; padding: 8px 16px; color: var(--blue); background: #edf4ff; border-radius: 9px; font-weight: 900; unicode-bidi: plaintext; }
+    .success .btn { margin-top: 10px; }
+
+    footer { padding: 35px 0 95px; color: #b5c3d6; background: #061123; }
+    .footer-grid { display: flex; align-items: center; justify-content: space-between; gap: 25px; }
+    .footer-brand { display: flex; align-items: center; gap: 12px; }
+    .footer-brand img { width: 42px; height: 42px; }
+    .footer-brand strong { display: block; color: #fff; font-size: 21px; }
+    .footer-brand small { font-size: 11px; }
+    .footer-meta { text-align: left; font-size: 12px; }
+    .footer-meta a { color: var(--cyan); }
+    .footer-meta p { margin: 3px 0; }
+    .use-cases-section { padding-top: 0; }
+    .use-cases-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .use-case { padding: 25px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    .use-case-tag { display: inline-block; margin-bottom: 13px; padding: 5px 10px; color: var(--blue); background: #eaf3fd; border-radius: 8px; font-size: 12px; font-weight: 800; }
+    .use-case h3 { margin-bottom: 8px; font-size: 18px; }
+    .use-case p { margin: 0; color: var(--muted); font-size: 14px; }
+    .delivery-box { display: grid; grid-template-columns: .75fr 1.25fr; align-items: center; gap: 25px; margin-top: 42px; padding: 25px 28px; background: rgba(255,255,255,.7); border: 1px solid #dce8f4; border-radius: 18px; }
+    .delivery-box h3 { margin: 0 0 4px; font-size: 20px; }
+    .delivery-box > div > p { margin: 0; color: var(--muted); font-size: 13px; }
+    .delivery-items { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+    .delivery-items span { display: flex; align-items: center; gap: 8px; color: #3b536d; font-size: 13px; font-weight: 700; }
+    .delivery-items span::before { content: "✓"; color: var(--blue); font-weight: 900; }
+    .privacy-link { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+    .mobile-cta { display: none; }
+
+    @media (max-width: 980px) {
+      .hero-grid, .pricing-grid { gap: 40px; }
+      .hero-grid { grid-template-columns: 1fr 1fr; }
+      .features-grid { grid-template-columns: repeat(2, 1fr); }
+      .video-grid { gap: 35px; }
+      .order-grid { gap: 35px; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 760px) {
+      html { scroll-padding-top: 78px; }
+      .container { width: min(100% - 28px, 600px); }
+      .section, .order-section { padding: 60px 0; }
+      .nav { min-height: 66px; }
+      .brand { font-size: 22px; }
+      .brand img { width: 38px; height: 38px; }
+      .nav .btn { min-height: 39px; padding: 7px 13px; font-size: 12px; }
+      .hero { padding: 42px 0 64px; }
+      .hero-grid, .video-grid, .pricing-grid, .order-grid { grid-template-columns: 1fr; }
+      .hero-grid { gap: 35px; }
+      .hero-copy { text-align: center; }
+      .hero-copy > p { margin-inline: auto; font-size: 16px; }
+      .hero-actions, .hero-assurances { justify-content: center; }
+      .hero-actions .btn { flex: 1; min-width: 165px; }
+      .product-visual { max-width: 540px; width: calc(100% - 12px); margin: auto; }
+      .price-float { right: -5px; bottom: -5px; min-width: 160px; padding: 11px 15px; }
+      .price-float strong { font-size: 22px; }
+      .quick-grid { grid-template-columns: 1fr; padding: 8px 0; }
+      .quick-item { justify-content: flex-start; padding: 13px 5px; }
+      .quick-item + .quick-item { border-right: 0; border-top: 1px solid var(--line); }
+      .features-grid, .use-cases-grid { grid-template-columns: 1fr; gap: 13px; }
+      .feature-card { padding: 22px; }
+      .delivery-box { grid-template-columns: 1fr; gap: 18px; padding: 22px; }
+      .delivery-items { grid-template-columns: 1fr; }
+      .feature-icon { margin-bottom: 13px; }
+      .video-grid { gap: 25px; }
+      .video-placeholder { min-height: 260px; }
+      .steps { grid-template-columns: 1fr; gap: 13px; }
+      .step { padding: 22px; }
+      .step::before { margin-bottom: 10px; font-size: 25px; }
+      .pricing-grid { gap: 30px; }
+      .included { grid-template-columns: 1fr; }
+      .price-card { padding: 26px; }
+      .order-copy { padding-top: 0; text-align: center; }
+      .order-benefits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: right; }
+      .order-benefit { margin: 0; }
+      .order-benefit small { display: none; }
+      .form-card { padding: 23px 18px; }
+      .form-grid { grid-template-columns: 1fr; gap: 14px; }
+      .field-full { grid-column: auto; }
+      .footer-grid { flex-direction: column; text-align: center; }
+      .footer-meta { text-align: center; }
+      footer { padding-bottom: 100px; }
+      .mobile-cta { position: fixed; z-index: 45; right: 12px; bottom: 12px; left: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; color: #fff; background: rgba(8,23,45,.97); border: 1px solid rgba(255,255,255,.13); border-radius: 16px; box-shadow: 0 15px 40px rgba(0,0,0,.25); backdrop-filter: blur(10px); }
+      .mobile-cta small { display: block; color: #b8c8dc; font-size: 9px; }
+      .mobile-cta strong { display: block; font-size: 14px; }
+      .mobile-cta .btn { min-height: 40px; padding: 8px 15px; font-size: 12px; }
+    }
+    .new-order-btn { margin-top: 4px; padding: 6px 14px; color: var(--blue); background: #fff; border: 1px solid #bcd4ef; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+    .new-order-btn:hover { background: #f4f9ff; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container nav">
+      <a class="brand" href="#top" aria-label="Vexnar - الصفحة الرئيسية">
+        <img src="assets/vexnar-logo.png" alt="شعار Vexnar">
+        <span>Vexnar<small>إدارة أسهل لمحلك</small></span>
+      </a>
+      <nav class="nav-links" aria-label="التنقل داخل الصفحة">
+        <a href="#features">المزايا</a>
+        <a href="#how">طريقة الطلب</a>
+        <a href="#pricing">السعر</a>
+        <a href="#faq">الأسئلة الشائعة</a>
+      </nav>
+      <a class="btn btn-primary" href="#order">اطلب نسختك <span class="arrow">←</span></a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="offer-pill">عرض المؤسسين لفترة محدودة</div>
+          <h1>كل محلك في برنامج واحد.<br><span class="highlight">وكل أرقامك أمامك.</span></h1>
+          <p>Vexnar لإدارة المحلات: بيع بالباركود، تابع المخزون والديون والمصاريف، واعرف أرباحك بوضوح — من حاسوبك وبدون تعقيد.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#order">اطلب نسختك الآن <span class="arrow">←</span></a>
+            <a class="btn btn-outline" href="#features">اكتشف المزايا</a>
+          </div>
+          <ul class="hero-assurances">
+            <li><span class="check">✓</span> تثبيت مباشر في محلك بتلمسان</li>
+            <li><span class="check">✓</span> الدفع عند التثبيت</li>
+            <li><span class="check">✓</span> شرح وفيديو تدريب بعد التثبيت</li>
+            <li><span class="check">✓</span> بيانات محلك تبقى على جهازك</li>
+          </ul>
+        </div>
+
+        <div class="product-visual" aria-label="الصفحة الرئيسية الحقيقية لبرنامج Vexnar">
+          <div class="dashboard">
+            <div class="dash-top"><i></i><i></i><i></i><span>الصفحة الرئيسية — Vexnar</span></div>
+            <img class="dashboard-shot" src="assets/vexnar-dashboard.jpg" alt="الصفحة الرئيسية لبرنامج Vexnar وفيها بطاقات المبيعات والمنتجات والمخزون والمشتريات والموردين والزبائن والتقارير والمصاريف" loading="eager">
+          </div>
+          <span class="visual-note">لقطة حقيقية من الصفحة الرئيسية للبرنامج</span>
+          <div class="price-float"><small>عرض أول 10 زبائن</small><strong>19,900 دج</strong><del>24,900 دج</del></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="quick-strip">
+      <div class="container quick-grid">
+        <div class="quick-item"><span class="quick-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7v10M8 7v10M12 7v10M16 7v10M20 7v10M3 4h18v16H3z"/></svg></span><div><strong>بيع أسرع بالباركود</strong><small>فاتورة واضحة في ثوانٍ</small></div></div>
+        <div class="quick-item"><span class="quick-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4 8-4v10l-8 4-8-4V7ZM12 11v10"/></svg></span><div><strong>مخزون تحت السيطرة</strong><small>اعرف الناقص قبل أن ينفد</small></div></div>
+        <div class="quick-item"><span class="quick-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-4 3 3 5-7"/><path d="M15 7h4v4"/></svg></span><div><strong>أرباحك بلا تخمين</strong><small>تقارير مبيعات وأرباح ومصاريف</small></div></div>
+      </div>
+    </div>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">مزايا مصممة لعملك اليومي</span>
+          <h2>من البيع إلى الأرباح،<br>كل شيء في مكان واحد</h2>
+          <p>بدل الدفاتر والحسابات المتفرقة، يجمع Vexnar عمليات محلك في برنامج عربي واضح وسهل الاستخدام.</p>
+        </div>
+        <div class="features-grid">
+          <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div><h3>نقطة بيع وفواتير</h3><p>إنشاء الفواتير، البحث بالباركود، الدفع المقسّم، والمرتجعات بطريقة منظمة.</p></article>
+          <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 7 8 4 8-4v10l-8 4-8-4V7ZM12 11v10"/></svg></div><h3>منتجات ومخزون</h3><p>أصناف وباركودات متعددة، وحدات وعبوات، صور للمنتجات، وتنبيهات لحدود المخزون.</p></article>
+          <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1"/></svg></div><h3>زبائن وموردون</h3><p>سجل للعملاء والموردين، أرصدة الديون، وفواتير الشراء مع تحديث المخزون.</p></article>
+          <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><h3>أرباح وتقارير</h3><p>تقارير المبيعات والأرباح والمصروفات، مع إمكانية تصدير البيانات إلى Excel.</p></article>
+          <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 13 20 4 11V4h7l9 9Z"/><circle cx="8" cy="8" r="1"/></svg></div><h3>فواتير وملصقات</h3><p>طباعة الفواتير وملصقات الباركود، مع مصمم ملصقات وتخصيص لكل منتج.</p></article>
+          <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 8h5M16 12h5M18 16h3"/></svg></div><h3>الباقي للزبون تلقائيًا</h3><p>عند البيع بالدين أو تسجيل تسديد، يحدّث Vexnar حساب الزبون تلقائيًا، لتعرف من عليه وكم بقي دون دفاتر أو حسابات يدوية.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section use-cases-section" id="daily-use">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">في يومك داخل المحل</span>
+          <h2>ماذا يفعل Vexnar لك عمليًا؟</h2>
+          <p>ثلاث لحظات يومية يختصر فيها البرنامج الخطوات والحسابات اليدوية.</p>
+        </div>
+        <div class="use-cases-grid">
+          <article class="use-case"><span class="use-case-tag">عند البيع</span><h3>فاتورتك جاهزة بخطوات أقل</h3><p>امسح الباركود، راجع المنتجات والمبلغ، ثم أكمل الفاتورة واطبعها لزبونك.</p></article>
+          <article class="use-case"><span class="use-case-tag">عند البيع بالدين</span><h3>الباقي يُحسب تلقائيًا</h3><p>سجّل البيع أو التسديد، ويحدّث Vexnar حساب الزبون لتعرف المبلغ المتبقي بوضوح.</p></article>
+          <article class="use-case"><span class="use-case-tag">نهاية اليوم</span><h3>أرقامك أمامك</h3><p>راجع المبيعات والمصاريف والأرباح دون جمع الدفاتر أو إعادة الحساب يدويًا.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">ثلاث خطوات فقط</span>
+          <h2>كيف تطلب نسختك؟</h2>
+          <p>لا دفع إلكتروني ولا تسجيل معقد. اترك بياناتك ونتصل بك للتأكيد.</p>
+        </div>
+        <div class="steps">
+          <article class="step"><h3>املأ الاستمارة</h3><p>الاسم، رقم الهاتف، الولاية والبلدية.</p></article>
+          <article class="step"><h3>نتصل بك للتأكيد</h3><p>نجيب عن أسئلتك ونحدد معك موعد الزيارة.</p></article>
+          <article class="step"><h3>نجي نثبّتلك البرنامج</h3><p>نجيك للمحل ونثبّتلك Vexnar، وتدفع عند التثبيت.</p></article>
+        </div>
+        <div class="shops" aria-label="المحلات المناسبة">
+          <span>البقالة والمواد الغذائية</span><span>مستحضرات التجميل والعطور</span><span>العطارة والأعشاب</span><span>الحلويات والمكسرات</span><span>القرطاسية</span><span>الألعاب والمتنوعات</span><span>مواد التنظيف</span><span>السوبرماركت الصغير</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section pricing" id="pricing">
+      <div class="container pricing-grid">
+        <div class="pricing-copy">
+          <span class="eyebrow">نسخة دائمة لمحلك</span>
+          <h2>كل الأساسيات التي تحتاجها،<br><span class="highlight">بسعر واضح.</span></h2>
+          <p>اطلب الآن، ونتصل بك لتأكيد كل التفاصيل وتحديد موعد الزيارة. لا تدفع شيئًا من خلال الصفحة.</p>
+          <ul class="included">
+            <li>البيع والفواتير والمرتجعات</li><li>المنتجات والمخزون</li><li>المشتريات والموردون</li><li>الزبائن والديون والمصاريف</li><li>تقارير المبيعات والأرباح</li><li>الطباعة ومصمم الملصقات</li><li>واجهة عربية</li><li>فلاشة USB خاصة بك</li><li>التثبيت والتجهيز في المحل</li>
+          </ul>
+        </div>
+        <div class="price-card">
+          <span class="price-badge">عرض المؤسسين — أول 10 زبائن</span>
+          <h3>Vexnar لإدارة المحلات</h3>
+          <div class="price-now"><strong>19,900</strong><span>دج</span></div>
+          <div class="price-old">بدل <del>24,900 دج</del> — نسخة دائمة لجهاز واحد</div>
+          <hr>
+          <ul class="price-notes">
+            <li>الدفع عند التثبيت.</li>
+            <li>قارئ الباركود والطابعة غير مشمولين.</li>
+            <li>يُتفق على موعد الزيارة عند الاتصال.</li>
+            <li>يعمل على Windows 10 و11 بنسخة 64-bit.</li>
+          </ul>
+          <a class="btn btn-primary btn-block" href="#order">أريد الاستفادة من العرض <span class="arrow">←</span></a>
+          <p class="price-footnote">إرسال الاستمارة لا يعني تأكيد الطلب نهائيًا.</p>
+        </div>
+        <div class="delivery-box">
+          <div><h3>ماذا تستلم عند الطلب؟</h3><p>كل ما تحتاجه لتشغيل نسختك على حاسوب المحل.</p><p style="margin:8px 0 0;color:#1769d2;font-weight:700">التثبيت المباشر في المحل متوفر حالياً في تلمسان — الطلبات من باقي الولايات تُستقبل ونتصل بك للاتفاق.</p></div>
+          <div class="delivery-items"><span>فلاشة USB خاصة بك</span><span>نسخة Vexnar الدائمة</span><span>التثبيت والتجهيز في المحل</span><span>شرح وفيديو تدريب</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-soft" id="faq">
+      <div class="container">
+        <div class="section-head"><span class="eyebrow">قبل أن تطلب</span><h2>أسئلة شائعة</h2></div>
+        <div class="faq-list">
+          <details><summary>هل أحتاج إلى إنترنت لاستعمال البرنامج؟</summary><p>البرنامج يعمل محليًا على حاسوب المحل، ولا يحتاج إلى اتصال دائم بالإنترنت للبيع وتسجيل العمليات.</p></details>
+          <details><summary>كيف يتم تثبيت البرنامج؟</summary><p>نجيك للمحل ونثبّتلك Vexnar على حاسوبك، مع شرح طريقة الاستعمال وفيديو تدريب. التثبيت المباشر متوفر حالياً في تلمسان، والطلبات من باقي الولايات تُستقبل ونتصل بك للاتفاق.</p></details>
+          <details><summary>هل السعر يشمل الطابعة وقارئ الباركود؟</summary><p>لا، السعر المعروض يخص البرنامج والفلاشة والتثبيت في المحل. العتاد مثل قارئ الباركود والطابعة غير مشمول.</p></details>
+          <details><summary>هل تخدمون خارج تلمسان؟</summary><p>التثبيت المباشر في المحل متوفر حالياً في تلمسان. إذا كنت من ولاية أخرى أرسل طلبك عادي ونتصل بك للاتفاق.</p></details>
+          <details><summary>ماذا يحدث بعد إرسال بياناتي؟</summary><p>يظهر طلبك في سجل الطلبات، ثم نتصل بالرقم الذي كتبته للتأكد من معلوماتك والإجابة عن أسئلتك. لا يُعد الطلب مؤكدًا ولا يُثبَّت البرنامج قبل الاتفاق معك.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="order-section" id="order">
+      <div class="container order-grid">
+        <div class="order-copy">
+          <span class="eyebrow">اطلب نسختك</span>
+          <h2>ابدأ بتنظيم محلك اليوم</h2>
+          <p>املأ معلوماتك بدقة، وسنتصل بك لتأكيد الطلب وتحديد موعد الزيارة.</p>
+          <p style="margin:6px 0 0;color:#1769d2;font-weight:700">التثبيت المباشر في المحل متوفر حالياً في تلمسان — الطلبات من باقي الولايات تُستقبل ونتصل بك للاتفاق.</p>
+          <div class="order-benefits">
+            <div class="order-benefit"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></b><div><strong>لا دفع عبر الإنترنت</strong><small>تدفع فقط عند التثبيت</small></div></div>
+            <div class="order-benefit"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2c-3.5-1.5-5.5-3.5-7-7l2-2-2-5Z"/></svg></b><div><strong>تأكيد هاتفي</strong><small>نتفق معك قبل موعد الزيارة</small></div></div>
+          </div>
+        </div>
+
+        <div class="form-card">
+          <form id="order-form" novalidate>
+            <h3>معلومات الطلب</h3>
+            <p class="form-intro">الحقول المعلّمة بـ <span class="required">*</span> مطلوبة.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="full-name">الاسم الكامل <span class="required">*</span></label>
+                <input id="full-name" name="fullName" type="text" autocomplete="name" placeholder="مثال: محمد بن أحمد" minlength="3" required>
+                <span class="field-error">اكتب الاسم الكامل (3 أحرف على الأقل).</span>
+              </div>
+              <div class="field">
+                <label for="phone">رقم الهاتف <span class="required">*</span></label>
+                <input class="phone-input" id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="05 / 06 / 07 — 10 أرقام" maxlength="14" required>
+                <span class="field-error">أدخل رقمًا جزائريًا صحيحًا يبدأ بـ05 أو 06 أو 07.</span>
+              </div>
+              <div class="field">
+                <label for="wilaya">الولاية <span class="required">*</span></label>
+                <select id="wilaya" name="wilaya" required><option value="">اختر الولاية</option></select>
+                <span class="field-error">اختر الولاية.</span>
+              </div>
+              <div class="field">
+                <label for="commune">البلدية <span class="required">*</span></label>
+                <select id="commune" name="commune" required disabled><option value="">اختر الولاية أولًا</option></select>
+                <span class="field-error">اختر البلدية.</span>
+              </div>
+              <div class="field field-full">
+                <label for="notes">ملاحظة أو سؤال <span style="color:var(--muted);font-weight:400">(اختياري)</span></label>
+                <textarea id="notes" name="notes" maxlength="500" placeholder="اكتب نوع محلك أو أي سؤال تريد أن نجيب عنه عند الاتصال"></textarea>
+              </div>
+            </div>
+            <div class="honeypot" aria-hidden="true"><label for="website">اترك هذا الحقل فارغًا</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+            <input type="hidden" name="utmSource" id="utm-source"><input type="hidden" name="utmMedium" id="utm-medium"><input type="hidden" name="utmCampaign" id="utm-campaign">
+            <div class="form-error" id="form-error" role="alert" hidden>
+              <span>⚠</span>
+              <span><strong>تعذّر إرسال الطلب.</strong> تحقق من اتصالك بالإنترنت وحاول مرة أخرى. إذا استمرت المشكلة تواصل معنا عبر إنستقرام: <a href="https://www.instagram.com/vexnarr/" target="_blank" rel="noopener noreferrer">@vexnarr</a>.</span>
+            </div>
+            <label class="consent" id="consent-label"><input id="consent" type="checkbox" required><span>أوافق على أن يتصل بي فريق Vexnar على هذا الرقم لتأكيد الطلب والإجابة عن أسئلتي.</span></label>
+            <button class="btn btn-primary btn-block" id="submit-button" type="submit">إرسال الطلب <span class="arrow">←</span></button>
+            <p class="form-privacy">لن نطلب منك أي معلومات دفع داخل هذه الصفحة. <a class="privacy-link" href="privacy.html">سياسة الخصوصية</a></p>
+          </form>
+
+          <div class="success" id="success-message" role="status" aria-live="polite">
+            <div class="success-icon">✓</div>
+            <h3>تم استلام طلبك بنجاح</h3>
+            <p>سنتصل بك على الرقم الذي أدخلته لتأكيد الطلب وتحديد موعد الزيارة والتثبيت في محلك. لا تدفع أي مبلغ الآن — الدفع يكون عند التثبيت.</p>
+            <span class="order-ref" id="order-reference"></span>
+            <p>احتفظ برقم الطلب للرجوع إليه عند التواصل معنا.</p>
+            <p><button type="button" class="new-order-btn" id="new-order-button">تقديم طلب جديد</button></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-grid">
+      <div class="footer-brand"><img src="assets/vexnar-logo.png" alt=""><div><strong>Vexnar</strong><small>برنامج إدارة المحلات — الجزائر</small></div></div>
+      <div class="footer-meta"><p>للطلب: استخدم الاستمارة وسنتصل بك.</p><p>التثبيت المباشر في المحل متوفر حالياً في تلمسان — الطلبات من باقي الولايات تُستقبل ونتصل بك للاتفاق.</p><p>إنستقرام: <a href="https://www.instagram.com/vexnarr/" target="_blank" rel="noopener noreferrer">@vexnarr</a></p><p><a class="privacy-link" href="privacy.html">سياسة الخصوصية</a> — © 2026 Vexnar</p></div>
+    </div>
+  </footer>
+
+  <div class="mobile-cta"><div><small>عرض أول 10 زبائن</small><strong>19,900 دج</strong></div><a class="btn btn-primary" href="#order">اطلب الآن</a></div>
+
+  <script src="data/algeria.js"></script>
+  <script>
+    (() => {
+      "use strict";
+      const byId = id => document.getElementById(id);
+      const wilayaSelect = byId("wilaya");
+      const communeSelect = byId("commune");
+      const clean = value => (value || "").trim().replace(/\s+/g, " ");
+      const readCookie = name => {
+        try {
+          const parts = document.cookie ? document.cookie.split("; ") : [];
+          for (const part of parts) {
+            const index = part.indexOf("=");
+            if (index > 0 && part.slice(0, index) === name) return decodeURIComponent(part.slice(index + 1));
+          }
+        } catch (_) {}
+        return "";
+      };
+      const uniqueSorted = values => [...new Set(values.map(clean).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+      const addOptions = (select, values, placeholder) => {
+        select.innerHTML = "";
+        const first = document.createElement("option");
+        first.value = "";
+        first.textContent = placeholder;
+        select.appendChild(first);
+        values.forEach(value => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = value;
+          select.appendChild(option);
+        });
+      };
+
+      const rows = Array.isArray(window.ALGERIA_DATA) ? window.ALGERIA_DATA : [];
+      const wilayaCodes = uniqueSorted(rows.map(row => row.wilaya_code)).sort();
+      const wilayas = wilayaCodes.map(code => {
+        const row = rows.find(item => item.wilaya_code === code);
+        return { code, name: clean(row && row.wilaya_name) };
+      });
+      wilayas.forEach(({ code, name }) => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = `${code} — ${name}`;
+        option.dataset.name = name;
+        wilayaSelect.appendChild(option);
+      });
+
+      wilayaSelect.addEventListener("change", () => {
+        communeSelect.innerHTML = '<option value="">اختر الولاية أولًا</option>';
+        communeSelect.disabled = true;
+        if (!wilayaSelect.value) {
+          wilayaSelect.dataset.name = "";
+          return;
+        }
+        const communes = uniqueSorted(rows.filter(row => row.wilaya_code === wilayaSelect.value).map(row => row.commune_name));
+        addOptions(communeSelect, communes, "اختر البلدية");
+        communeSelect.disabled = false;
+        wilayaSelect.dataset.name = wilayaSelect.selectedOptions[0].dataset.name || "";
+      });
+
+      byId("phone").addEventListener("input", event => {
+        const input = event.target;
+        const digits = input.value.replace(/\D/g, "").slice(0, 10);
+        input.value = digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      byId("utm-source").value = params.get("utm_source") || "";
+      byId("utm-medium").value = params.get("utm_medium") || "";
+      byId("utm-campaign").value = params.get("utm_campaign") || "";
+
+      const form = byId("order-form");
+      const fields = [byId("full-name"), byId("phone"), wilayaSelect, communeSelect];
+      const isValid = field => {
+        if (field.id === "full-name") return clean(field.value).length >= 3;
+        if (field.id === "phone") return /^0[567]\d{8}$/.test(field.value.replace(/\D/g, ""));
+        return Boolean(field.value);
+      };
+      const validateField = field => {
+        const valid = isValid(field);
+        field.closest(".field").classList.toggle("invalid", !valid);
+        field.setAttribute("aria-invalid", String(!valid));
+        return valid;
+      };
+      fields.forEach(field => {
+        field.addEventListener("blur", () => validateField(field));
+        field.addEventListener("change", () => {
+          if (field.closest(".field").classList.contains("invalid")) validateField(field);
+        });
+      });
+
+      const newSubmissionId = () => {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+        return "sub-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+      };
+      let submissionId = newSubmissionId();
+      const submitButton = byId("submit-button");
+      const submitLabel = 'إرسال الطلب <span class="arrow">←</span>';
+      const errorBox = byId("form-error");
+      let submitting = false;
+
+      const ORDER_STORAGE_KEY = "vexnar_last_order_v1";
+      const TOKEN_RE = /^[A-Za-z0-9_-]{8,80}$/;
+      const readSavedOrder = () => {
+        try {
+          const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object") return null;
+          const token = typeof parsed.submissionId === "string" && TOKEN_RE.test(parsed.submissionId) ? parsed.submissionId : "";
+          const orderId = typeof parsed.orderId === "string" ? parsed.orderId.trim() : "";
+          if (!token || !orderId) return null;
+          return { submissionId: token, orderId };
+        } catch (_) {
+          return null;
+        }
+      };
+      const saveOrderLocally = saved => {
+        const token = saved && typeof saved.submissionId === "string" && TOKEN_RE.test(saved.submissionId) ? saved.submissionId : "";
+        const orderId = saved && saved.orderId ? String(saved.orderId) : "";
+        if (!token || !orderId) return;
+        try {
+          window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify({ submissionId: token, orderId }));
+        } catch (_) {}
+      };
+      const clearSavedOrder = () => {
+        try { window.localStorage.removeItem(ORDER_STORAGE_KEY); } catch (_) {}
+      };
+
+      const endpointUrl = () => {
+        const endpoint = window.VEXNAR_CONFIG && typeof window.VEXNAR_CONFIG.orderEndpoint === "string"
+          ? window.VEXNAR_CONFIG.orderEndpoint.trim()
+          : "";
+        if (endpoint === "/api/order") return endpoint;
+        return /^https:\/\/[A-Za-z0-9.-]+\/api\/order$/.test(endpoint) ? endpoint : "";
+      };
+
+      const ATTEMPT_TIMEOUT_MS = 12000;
+      const MAX_ATTEMPTS = 3;
+      const RETRY_DELAYS_MS = [700, 1800];
+      const TRANSIENT_ERRORS = { busy: true, server_error: true, database_not_configured: true };
+
+      const wait = ms => new Promise(resolve => window.setTimeout(resolve, ms));
+
+      const postOrderOnce = async (endpoint, payload) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json;charset=utf-8" },
+            body: JSON.stringify(payload),
+            redirect: "follow",
+            signal: controller.signal
+          });
+          let result = null;
+          try { result = await response.json(); } catch (_) { result = null; }
+          if (result && result.ok === true && result.orderId) {
+            return { done: true, orderId: String(result.orderId) };
+          }
+          if (result && result.ok === false) {
+            const code = String(result.error || "rejected");
+            if (!TRANSIENT_ERRORS[code] && response.status < 500) {
+              return { done: false, definitiveError: code };
+            }
+            return { done: false, transientError: code };
+          }
+          return { done: false, transientError: "invalid_response" };
+        } catch (error) {
+          return { done: false, transientError: error && error.name === "AbortError" ? "timeout" : "network_error" };
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      };
+
+      const verifyByStatus = async (endpoint, token) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch(endpoint + "?token=" + encodeURIComponent(token), {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store",
+            redirect: "follow",
+            signal: controller.signal
+          });
+          if (!response.ok) return null;
+          const result = await response.json();
+          if (!result || typeof result !== "object") return null;
+          if (result.found === false) return { found: false };
+          if (result.found !== true || !result.orderId) return null;
+          return { found: true, orderId: String(result.orderId) };
+        } catch (_) {
+          return null;
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      };
+
+      const confirmSavedOrder = async (endpoint, token) => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const saved = await verifyByStatus(endpoint, token);
+          if (saved && saved.found) return saved;
+          if (attempt === 0) await wait(700);
+        }
+        return null;
+      };
+
+      const sendOrder = async payload => {
+        const endpoint = endpointUrl();
+        if (!endpoint) {
+          console.error("Vexnar: orderEndpoint is missing or invalid in config.js");
+          throw new Error("not_configured");
+        }
+        let lastError = "send_failed";
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+          const outcome = await postOrderOnce(endpoint, payload);
+          if (outcome.done) {
+            return { orderId: outcome.orderId, submissionId: payload.submissionId };
+          }
+          if (outcome.definitiveError) throw new Error(outcome.definitiveError);
+          lastError = outcome.transientError || lastError;
+          if (attempt < MAX_ATTEMPTS - 1) await wait(RETRY_DELAYS_MS[attempt] || 1800);
+        }
+        const confirmed = await confirmSavedOrder(endpoint, payload.submissionId);
+        if (confirmed && confirmed.found) {
+          return { orderId: confirmed.orderId, submissionId: payload.submissionId };
+        }
+        throw new Error(lastError);
+      };
+
+      const showOrderSuccess = saved => {
+        byId("order-reference").textContent = "رقم الطلب: " + saved.orderId;
+        form.style.display = "none";
+        byId("success-message").style.display = "block";
+      };
+
+      const showOrderForm = () => {
+        submissionId = newSubmissionId();
+        byId("full-name").value = "";
+        byId("phone").value = "";
+        byId("notes").value = "";
+        byId("website").value = "";
+        byId("consent").checked = false;
+        wilayaSelect.value = "";
+        wilayaSelect.dataset.name = "";
+        communeSelect.innerHTML = '<option value="">اختر الولاية أولًا</option>';
+        communeSelect.disabled = true;
+        fields.forEach(field => {
+          field.closest(".field").classList.remove("invalid");
+          field.removeAttribute("aria-invalid");
+        });
+        byId("consent-label").classList.remove("invalid");
+        errorBox.hidden = true;
+        byId("order-reference").textContent = "";
+        byId("success-message").style.display = "none";
+        form.style.display = "";
+        submitting = false;
+        submitButton.disabled = false;
+        submitButton.innerHTML = submitLabel;
+      };
+
+      const restoreSavedOrder = async () => {
+        const saved = readSavedOrder();
+        if (!saved) return;
+        showOrderSuccess(saved);
+        const endpoint = endpointUrl();
+        if (!endpoint) return;
+        const checked = await verifyByStatus(endpoint, saved.submissionId);
+        if (checked && checked.found) {
+          const fresh = { submissionId: saved.submissionId, orderId: checked.orderId };
+          saveOrderLocally(fresh);
+          showOrderSuccess(fresh);
+        } else if (checked && checked.found === false) {
+          clearSavedOrder();
+          showOrderForm();
+        }
+      };
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (submitting) return;
+        if (byId("website").value) return;
+        errorBox.hidden = true;
+        const validity = fields.map(validateField);
+        const consentValid = byId("consent").checked;
+        byId("consent-label").classList.toggle("invalid", !consentValid);
+        if (validity.includes(false) || !consentValid) {
+          const firstInvalid = form.querySelector(".field.invalid input, .field.invalid select") || byId("consent");
+          firstInvalid.focus();
+          return;
+        }
+        if (!endpointUrl()) {
+          errorBox.hidden = false;
+          errorBox.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        const payload = {
+          submissionId,
+          fullName: clean(byId("full-name").value),
+          phone: byId("phone").value.replace(/\D/g, ""),
+          wilayaCode: wilayaSelect.value,
+          wilaya: wilayaSelect.dataset.name || "",
+          commune: communeSelect.value,
+          notes: clean(byId("notes").value),
+          consent: byId("consent").checked,
+          website: byId("website").value,
+          utmSource: byId("utm-source").value,
+          utmMedium: byId("utm-medium").value,
+          utmCampaign: byId("utm-campaign").value,
+          page: window.location.href.split("?")[0],
+          fbp: readCookie("_fbp"),
+          fbc: readCookie("_fbc")
+        };
+        submitting = true;
+        submitButton.disabled = true;
+        submitButton.textContent = "جارٍ إرسال البيانات…";
+        try {
+          const saved = await sendOrder(payload);
+          const orderId = saved.orderId;
+          saveOrderLocally(saved);
+          try {
+            if (typeof window.fbq === "function") {
+              window.fbq("track", "Lead", {
+                content_name: "Vexnar Order",
+                content_category: "Landing Page",
+                value: 19900,
+                currency: "DZD"
+              }, { eventID: orderId });
+            }
+          } catch (pixelError) {
+            console.warn("Vexnar: Meta Lead event could not be sent", pixelError);
+          }
+          showOrderSuccess(saved);
+          byId("success-message").scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (error) {
+          console.error("Vexnar order submission failed:", error && error.message ? error.message : error);
+          errorBox.hidden = false;
+          errorBox.scrollIntoView({ behavior: "smooth", block: "center" });
+        } finally {
+          submitting = false;
+          submitButton.disabled = false;
+          submitButton.innerHTML = submitLabel;
+        }
+      });
+
+      byId("consent").addEventListener("change", event => {
+        if (event.target.checked) byId("consent-label").classList.remove("invalid");
+      });
+
+      byId("new-order-button").addEventListener("click", () => {
+        clearSavedOrder();
+        showOrderForm();
+        form.scrollIntoView({ behavior: "smooth", block: "center" });
+        byId("full-name").focus({ preventScroll: true });
+      });
+
+      restoreSavedOrder();
+    })();
+  </script>
+</body>
+</html>

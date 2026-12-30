@@ -1,4 +1,9 @@
 ﻿import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  LegacyImportFileResult,
+  LegacyImportPasswordResult,
+  LegacyImportState,
+} from '../common/legacyImport'
 
 /**
  * Preload - كشف API آمن للـ Renderer عبر contextBridge
@@ -35,7 +40,15 @@ const ALLOWED_CHANNELS = new Set([
   'ui:zoom:changed',
   'images:fetch',
   'app:launch-id',
+  'app:trial-status',
+  'app:trial-open-order',
+  'app:trial-open-video',
+  'app:trial-quit',
   'language:changed',
+  'legacy-import:status',
+  'legacy-import:password',
+  'legacy-import:file',
+  'legacy-import:skip',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
@@ -43,6 +56,19 @@ function safeInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
     return Promise.reject(new Error(`IPC channel محظور: ${channel}`))
   }
   return ipcRenderer.invoke(channel, ...args)
+}
+
+/** حالة النسخة التجريبية (يوم واحد) كما يعيدها المشغّل/العملية الرئيسية. */
+export interface TrialStatusInfo {
+  edition: 'trial' | 'full'
+  active: boolean
+  problem: 'expired' | 'tampered' | 'clock_rollback' | 'binding_mismatch' | null
+  remainingMs: number
+  startedAt: string
+  expiresAt: string
+  lastSeen: string
+  videoPath: string
+  readmePath: string
 }
 
 export interface CosmeticApi {
@@ -53,6 +79,16 @@ export interface CosmeticApi {
     onLanguageChange: (cb: (locale: string) => void) => () => void
     /** الاشتراك في تغيير الإعدادات من أي نافذة أخرى */
     onSettingsChange: (cb: () => void) => () => void
+    /** حالة النسخة التجريبية (null في النسخة الكاملة أو وضع الويب) */
+    trialStatus: () => Promise<TrialStatusInfo | null>
+    /** بثّ حالة التجربة من العملية الرئيسية كل 30 ثانية */
+    onTrialStatus: (cb: (status: TrialStatusInfo) => void) => () => void
+    /** يفتح صفحة طلب النسخة الكاملة في المتصفح */
+    openTrialOrder: () => Promise<void>
+    /** يشغّل فيديو التدريب بمشغل ويندوز */
+    openTrialVideo: () => Promise<void>
+    /** إغلاق البرنامج (من رسالة انتهاء التجربة) */
+    quitTrial: () => Promise<void>
   }
   products: {
     list: (params?: unknown) => Promise<unknown>
@@ -219,6 +255,18 @@ export interface CosmeticApi {
   images: {
     fetch: (url: string) => Promise<unknown>
   }
+  legacyImport: {
+    /** حالة الاستيراد التلقائي من البرنامج القديم (أول تشغيل) */
+    status: () => Promise<LegacyImportState>
+    /** بثّ تغيّر الحالة من العملية الرئيسية */
+    onStatus: (cb: (state: LegacyImportState) => void) => () => void
+    /** نافذة كلمة السر الاستثنائية للقواعد المشفّرة */
+    submitPassword: (password: string) => Promise<LegacyImportPasswordResult>
+    /** فتح نافذة اختيار ملف Excel/CSV واستيراده */
+    importFromFile: () => Promise<LegacyImportFileResult>
+    /** تخطّي الاستيراد التلقائي (تُكتب علامة الانتهاء) */
+    skip: () => Promise<boolean>
+  }
 }
 
 const api: CosmeticApi = {
@@ -234,6 +282,15 @@ const api: CosmeticApi = {
       ipcRenderer.on('settings:changed', handler)
       return () => ipcRenderer.removeListener('settings:changed', handler)
     },
+    trialStatus: () => safeInvoke('app:trial-status') as Promise<TrialStatusInfo | null>,
+    onTrialStatus: (cb: (status: TrialStatusInfo) => void) => {
+      const handler = (_e: unknown, status: TrialStatusInfo) => cb(status)
+      ipcRenderer.on('trial:status', handler)
+      return () => ipcRenderer.removeListener('trial:status', handler)
+    },
+    openTrialOrder: () => safeInvoke('app:trial-open-order') as Promise<void>,
+    openTrialVideo: () => safeInvoke('app:trial-open-video') as Promise<void>,
+    quitTrial: () => safeInvoke('app:trial-quit') as Promise<void>,
   },
   products: {
     list: (params?: unknown) => safeInvoke('products:list', params),
@@ -418,6 +475,18 @@ const api: CosmeticApi = {
   },
   images: {
     fetch: (url: string) => safeInvoke('images:fetch', url),
+  },
+  legacyImport: {
+    status: () => safeInvoke('legacy-import:status') as Promise<LegacyImportState>,
+    onStatus: (cb: (state: LegacyImportState) => void) => {
+      const handler = (_e: unknown, next: LegacyImportState) => cb(next)
+      ipcRenderer.on('legacy-import:changed', handler)
+      return () => ipcRenderer.removeListener('legacy-import:changed', handler)
+    },
+    submitPassword: (password: string) =>
+      safeInvoke('legacy-import:password', password) as Promise<LegacyImportPasswordResult>,
+    importFromFile: () => safeInvoke('legacy-import:file') as Promise<LegacyImportFileResult>,
+    skip: () => safeInvoke('legacy-import:skip') as Promise<boolean>,
   },
 }
 

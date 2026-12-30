@@ -1,0 +1,19 @@
+# Cloudflare Pages configuration for the Vexnar landing page.
+# Project on Cloudflare Pages: vexnar (https://vexnar.pages.dev)
+#
+# Setup (one time):
+#   npx.cmd wrangler login
+#   npx.cmd wrangler d1 create vexnar-orders
+#   -> put the returned database_id below and in sync-worker/wrangler.toml
+#   npx.cmd wrangler d1 execute vexnar-orders --remote --file migrations/0001_orders.sql
+# Deploy:
+#   npx.cmd wrangler pages deploy site --project-name vexnar
+
+name = "vexnar"
+compatibility_date = "2026-12-18"
+pages_build_output_dir = "site"
+
+[[d1_databases]]
+binding = "ORDERS_DB"
+database_name = "vexnar-orders"
+database_id = "2190bab0-1280-4fbe-95bf-b3eab250cec2"

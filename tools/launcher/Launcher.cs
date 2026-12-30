@@ -52,6 +52,27 @@ namespace VexnarLauncher
                     // سكربتات الاختبار تشغّل النسخة من مجلد مؤقت عبر VEXNAR_INSTALL_DIR
                     bool testMode = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VEXNAR_INSTALL_DIR"));
 
+#if TRIAL
+                    return RunTrial(Paths.IsUsb, testMode);
+#else
+                    // نسخة كاملة فوق تثبيت تجريبي: تثبيت كامل جديد (مسح التجربة أولًا كما اختار المستخدم).
+                    if (Trial.ReadEdition(Paths.InstallRoot) == "trial")
+                    {
+                        if (IsAppRunning())
+                        {
+                            ShowError("أغلق النسخة التجريبية من Vexnar أولًا ثم أعد المحاولة.");
+                            return 12;
+                        }
+                        string resetError;
+                        if (!Trial.ResetTrialInstall(out resetError))
+                        {
+                            Log.Write("تعذر حذف تثبيت النسخة التجريبية: " + resetError);
+                            ShowError(resetError);
+                            return 13;
+                        }
+                        Log.Write("حُذف تثبيت النسخة التجريبية استعدادًا لتثبيت النسخة الكاملة");
+                    }
+
                     if (Paths.IsUsb)
                     {
                         string serial;
@@ -117,6 +138,7 @@ namespace VexnarLauncher
                     }
 
                     return RuntimeRunner.Run();
+#endif
                 }
                 catch (Exception ex)
                 {
@@ -171,6 +193,92 @@ namespace VexnarLauncher
             {
             }
         }
+
+#if TRIAL
+        /// <summary>مسار النسخة التجريبية (يوم واحد) بلا فحص فلاشة؛ يسجّل/يتحقق مع الخادم ثم يثبّت أو يشغّل.</summary>
+        private static int RunTrial(bool fromPackage, bool testMode)
+        {
+            if (fromPackage)
+            {
+                bool installed = File.Exists(Paths.AppExe);
+                string edition = Trial.ReadEdition(Paths.InstallRoot);
+                if (installed && edition == "full")
+                {
+                    ShowError("النسخة الكاملة من Vexnar مثبتة بالفعل على هذا الحاسوب.\nشغّل Vexnar من اختصار سطح المكتب.");
+                    return 10;
+                }
+
+                // الخادم هو المرجع: يسجّل أول تجربة لهذا الحاسوب ويعيد نفس التصريح دائمًا.
+                // إن انقطع الإنترنت يكمل بالتصريح المحلي الصالح فقط.
+                Log.Write("التحقق من تجربة هذا الحاسوب مع الخادم");
+                Trial.Status status = Trial.SyncOnLaunch();
+                if (status.Problem != Trial.State.Ok)
+                {
+                    Log.Write("رُفض تشغيل التجربة: " + status.Problem);
+                    if (Trial.ShowBlockedDialog(status.Problem)) OpenOrderPage();
+                    return 11;
+                }
+
+                if (!installed || edition != "trial" || Installer.NeedsInstall())
+                {
+                    if (!Installer.Run()) return 4;
+                    Trial.WriteEdition("trial");
+                    string ignoredBinding;
+                    if (!DeviceBinding.ValidateInstall(out ignoredBinding)) DeviceBinding.BindLocal();
+                    // Installer قد ينشئ مجلد التثبيت من جديد؛ نعيد كتابة النسخ الأربع بعدها.
+                    if (status.Record != null) Trial.SaveAll(status.Record);
+                }
+                else
+                {
+                    Trial.WriteEdition("trial");
+                    Log.Write("نسخة تجريبية مثبتة مسبقًا — التصريح صالح");
+                }
+                Trial.TouchLastSeen();
+            }
+            else
+            {
+                if (Trial.ReadEdition(Paths.InstallRoot) != "trial")
+                {
+                    ShowError("النسخة الكاملة من Vexnar مثبتة بالفعل على هذا الحاسوب.\nشغّل Vexnar من اختصار سطح المكتب.");
+                    return 10;
+                }
+                if (!testMode)
+                {
+                    string bindingMessage;
+                    if (!DeviceBinding.ValidateInstall(out bindingMessage))
+                    {
+                        Log.Write("رُفض تشغيل النسخة التجريبية: " + bindingMessage);
+                        ShowError(bindingMessage);
+                        return 7;
+                    }
+                }
+                else if (!File.Exists(Paths.InstallBindingFile))
+                {
+                    DeviceBinding.BindLocal();
+                }
+                Trial.Status status = Trial.SyncOnLaunch();
+                if (status.Problem != Trial.State.Ok)
+                {
+                    Log.Write("رُفض تشغيل التجربة: " + status.Problem);
+                    if (Trial.ShowBlockedDialog(status.Problem)) OpenOrderPage();
+                    return 11;
+                }
+                Trial.TouchLastSeen();
+            }
+
+            if (IsAppRunning())
+            {
+                Log.Write("التطبيق يعمل بالفعل — خروج");
+                return 0;
+            }
+            return RuntimeRunner.Run();
+        }
+
+        private static void OpenOrderPage()
+        {
+            try { Process.Start(new ProcessStartInfo(Trial.OrderUrl) { UseShellExecute = true }); } catch { }
+        }
+#endif
     }
 
     internal class ProgressForm : Form
@@ -388,6 +496,48 @@ namespace VexnarLauncher
             }
             if (File.Exists(versionFile)) File.Copy(versionFile, Paths.InstalledVersionFile, true);
             Deployment.SaveInstalledRole(client);
+#if TRIAL
+            string videoSource = Path.Combine(Paths.PayloadDir, "video", Trial.VideoFileName);
+            if (File.Exists(videoSource))
+            {
+                form.SetStatus("نسخ فيديو التدريب...");
+                string videoDir = Path.Combine(Paths.InstallRoot, "video");
+                Directory.CreateDirectory(videoDir);
+                File.Copy(videoSource, Path.Combine(videoDir, Trial.VideoFileName), true);
+            }
+            if (Environment.GetEnvironmentVariable("VEXNAR_NO_SHORTCUTS") != "1")
+            {
+                string readmeSource = Path.Combine(Paths.PayloadDir, "Vexnar-Readme.txt");
+                if (File.Exists(readmeSource))
+                {
+                    try
+                    {
+                        string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                        File.Copy(readmeSource, Path.Combine(desktopDir, "Vexnar-Readme.txt"), true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("تعذر نسخ دليل التجربة إلى سطح المكتب: " + ex.Message);
+                    }
+                }
+                string uninstallerSource = Path.Combine(Paths.PayloadDir, "Uninstall.exe");
+                if (File.Exists(uninstallerSource))
+                {
+                    try
+                    {
+                        string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                        File.Copy(uninstallerSource, Path.Combine(desktopDir, "إزالة-Vexnar.exe"), true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("تعذر نسخ أداة الإزالة إلى سطح المكتب: " + ex.Message);
+                    }
+                }
+            }
+            Trial.WriteEdition("trial");
+#else
+            Trial.WriteEdition("full");
+#endif
             form.SetPercent(100);
         }
     }
@@ -396,7 +546,9 @@ namespace VexnarLauncher
     {
         public static int Run()
         {
+#if !TRIAL
             if (Deployment.IsClient()) return RunClient();
+#endif
 
             InstallState state = InstallState.Load();
             Process mysqldProcess = null;
@@ -419,7 +571,12 @@ namespace VexnarLauncher
                 else
                 {
                     // الخادم الرئيسي يستمع على كل بطاقات الشبكة ليتصل به جهاز المحل الثاني.
+                    // في النسخة التجريبية يقبل الاتصال المحلي فقط (بلا شبكة ولا جدار حماية).
+#if TRIAL
+                    MySql.WriteIni(port, "127.0.0.1");
+#else
                     MySql.WriteIni(port, "0.0.0.0");
+#endif
                     mysqldProcess = MySql.Start(port);
                     if (!MySql.WaitReady(mysqldProcess, port, 120))
                     {
@@ -447,6 +604,7 @@ namespace VexnarLauncher
                 int savedPort = AppSettings.GetInt(AppSettings.Read(AppSettings.AppDataFile), "dbPort", 0);
                 if (savedPort > 0) state.lastPort = savedPort;
             }
+#if !TRIAL
             if (state.lastPort > 0)
             {
                 string lanError;
@@ -468,6 +626,7 @@ namespace VexnarLauncher
                     state.Save();
                 }
             }
+#endif
 
             CreateShortcuts();
 
@@ -772,6 +931,14 @@ namespace VexnarLauncher
 
                 if (!File.Exists(desktopLink)) Shortcut.Create(desktopLink, Paths.InstalledLauncher, Paths.InstallRoot, Paths.InstalledLauncher);
                 if (!File.Exists(startLink)) Shortcut.Create(startLink, Paths.InstalledLauncher, Paths.InstallRoot, Paths.InstalledLauncher);
+#if TRIAL
+                string video = Path.Combine(Paths.InstallRoot, "video", Trial.VideoFileName);
+                string videoLink = Path.Combine(desktop, "فيديو تدريب Vexnar.lnk");
+                if (File.Exists(video) && !File.Exists(videoLink))
+                {
+                    Shortcut.Create(videoLink, video, Path.Combine(Paths.InstallRoot, "video"), video);
+                }
+#endif
             }
             catch (Exception ex)
             {
@@ -781,12 +948,18 @@ namespace VexnarLauncher
 
         private static Process LaunchApp(string role)
         {
+#if TRIAL
+            role = Deployment.ServerRole;
+#endif
             ProcessStartInfo info = new ProcessStartInfo(Paths.AppExe);
             info.WorkingDirectory = Paths.AppDir;
             info.UseShellExecute = false;
             info.EnvironmentVariables["VEXNAR_PORTABLE"] = "1";
             info.EnvironmentVariables["VEXNAR_LAUNCHER"] = Paths.InstalledLauncher;
             info.EnvironmentVariables["VEXNAR_ROLE"] = role;
+#if TRIAL
+            info.EnvironmentVariables["HOST"] = "127.0.0.1";
+#endif
             return Process.Start(info);
         }
     }

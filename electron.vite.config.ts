@@ -8,6 +8,8 @@ import type { IncomingMessage, ServerResponse } from 'http'
 // حتى تعمل الكاميرا المباشرة، بينما يبقى سطح المكتب على http://localhost.
 const LAN_HTTPS_PROXY = process.env.LAN_HTTPS_PROXY === '1'
 const LAN_HTTPS_PORT = Number(process.env.LAN_HTTPS_PORT || 5443)
+// يُثبَّت وقت البناء: بناء التجربة لا يمكن أن يتحول إلى نسخة كاملة بتعديل ملفات المستخدم.
+const TRIAL_BUILD = process.env.VEXNAR_TRIAL_BUILD === '1'
 
 function lanHttpsRedirectPlugin(): Plugin {
   return {
@@ -34,6 +36,9 @@ function lanHttpsRedirectPlugin(): Plugin {
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    define: {
+      __VEXNAR_TRIAL_BUILD__: JSON.stringify(TRIAL_BUILD),
+    },
     resolve: {
       alias: {
         '@common': resolve(__dirname, 'src/common'),
@@ -45,6 +50,9 @@ export default defineConfig({
   },
   renderer: {
     root: '.',
+    define: {
+      __VEXNAR_TRIAL_BUILD__: JSON.stringify(TRIAL_BUILD),
+    },
     plugins: [react(), ...(LAN_HTTPS_PROXY ? [lanHttpsRedirectPlugin()] : [])],
     resolve: {
       alias: {

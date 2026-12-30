@@ -1,0 +1,20 @@
+# Vexnar order sync worker: copies pending orders from D1 to Google Sheets every minute.
+# Deploy from the landing folder:
+#   npx.cmd wrangler deploy --config sync-worker/wrangler.toml
+# Set the shared secret (same value as SYNC_SECRET in Google Apps Script properties):
+#   npx.cmd wrangler secret put SYNC_SECRET --config sync-worker/wrangler.toml
+
+name = "vexnar-order-sync"
+main = "src/index.js"
+compatibility_date = "2026-12-18"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_q_oZDeAK94ciLi74Fa-xwR4o6rAzM130QKBVPiu_I-JHdnMcTDksYOIQ6IoaXZJZ/exec"
+
+[[d1_databases]]
+binding = "ORDERS_DB"
+database_name = "vexnar-orders"
+database_id = "2190bab0-1280-4fbe-95bf-b3eab250cec2"
