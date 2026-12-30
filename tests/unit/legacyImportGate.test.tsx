@@ -40,6 +40,7 @@ type Bridge = {
   onStatus: ReturnType<typeof vi.fn>
   submitPassword: ReturnType<typeof vi.fn>
   importFromFile: ReturnType<typeof vi.fn>
+  retry: ReturnType<typeof vi.fn>
   skip: ReturnType<typeof vi.fn>
 }
 
@@ -55,6 +56,7 @@ function installBridge(initial: LegacyImportState, overrides: Partial<Bridge> = 
     }),
     submitPassword: vi.fn().mockResolvedValue({ ok: false, error: 'تعذّر الفتح' }),
     importFromFile: vi.fn().mockResolvedValue({ ok: false, canceled: true }),
+    retry: vi.fn().mockResolvedValue(true),
     skip: vi.fn().mockResolvedValue(true),
     ...overrides,
   } as unknown as Bridge
@@ -118,6 +120,27 @@ describe('بوابة الاستيراد التلقائي', () => {
     fireEvent.click(screen.getByText('محاولة الفتح'))
     await waitFor(() => expect(bridge.submitPassword).toHaveBeenCalledWith('secret'))
     await waitFor(() => expect(screen.getByText('تعذّر الفتح')).toBeTruthy())
+    expect(screen.queryByText('APP')).toBeNull()
+  })
+
+  it('عند فشل الاستيراد تعرض شاشة فشل واضحة مع إعادة المحاولة وفتح ملف وتخطي', async () => {
+    const { bridge, push } = installBridge({
+      phase: 'failed',
+      sourceName: 'MySQL — منفذ 3306',
+      error: 'تعذّر نقل بيانات البرنامج القديم.',
+    })
+    render(
+      <LegacyImportGate>
+        <div>APP</div>
+      </LegacyImportGate>
+    )
+    await waitFor(() => expect(screen.getByText('تعذّر نقل بيانات المحل القديم')).toBeTruthy())
+    expect(screen.getByText('تعذّر نقل بيانات البرنامج القديم.')).toBeTruthy()
+    expect(screen.queryByText('APP')).toBeNull()
+    fireEvent.click(screen.getByText('إعادة المحاولة'))
+    await waitFor(() => expect(bridge.retry).toHaveBeenCalled())
+    push({ phase: 'scanning', step: 'إعادة البحث...' })
+    await waitFor(() => expect(screen.getByText('إعادة البحث...')).toBeTruthy())
     expect(screen.queryByText('APP')).toBeNull()
   })
 

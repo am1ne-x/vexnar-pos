@@ -9,6 +9,7 @@ interface LegacyImportBridge {
   onStatus?: (cb: (state: LegacyImportState) => void) => () => void
   submitPassword: (password: string) => Promise<{ ok: boolean; error?: string }>
   importFromFile: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
+  retry: () => Promise<boolean>
   skip: () => Promise<boolean>
 }
 
@@ -52,10 +53,11 @@ const ActionScreen: React.FC<{
   api: LegacyImportBridge
 }> = ({ state, api }) => {
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState<'' | 'password' | 'file' | 'skip'>('')
+  const [busy, setBusy] = useState<'' | 'password' | 'file' | 'skip' | 'retry'>('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const needsPassword = state.phase === 'needs-password'
+  const failed = state.phase === 'failed'
 
   const submitPassword = async (): Promise<void> => {
     if (!password.trim()) {
@@ -91,6 +93,22 @@ const ActionScreen: React.FC<{
     }
   }
 
+  const retry = async (): Promise<void> => {
+    setBusy('retry')
+    setError('')
+    setInfo('')
+    try {
+      const ok = await api.retry()
+      if (!ok) {
+        setError(t('الاستيراد قيد التشغيل بالفعل، انتظر قليلًا'))
+        setBusy('')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('تعذرت إعادة المحاولة'))
+      setBusy('')
+    }
+  }
+
   const skip = async (): Promise<void> => {
     setBusy('skip')
     setError('')
@@ -107,13 +125,19 @@ const ActionScreen: React.FC<{
       <Brand />
       <div className="legacy-import-card">
         <div className="legacy-import-title">
-          {needsPassword ? t('قاعدة بيانات البرنامج القديم محمية') : t('استيراد المنتجات من ملف')}
+          {failed
+            ? t('تعذّر نقل بيانات المحل القديم')
+            : needsPassword
+              ? t('قاعدة بيانات البرنامج القديم محمية')
+              : t('استيراد المنتجات من ملف')}
         </div>
         <div className="legacy-import-step">
           {state.step ||
-            (needsPassword
-              ? t('وُجدت قاعدة بيانات مشفّرة. يمكنك تجربة كلمة سرها، أو تصدير المنتجات من البرنامج القديم واستيرادها من ملف.')
-              : t('وُجدت قاعدة بيانات لا تُقرأ تلقائيًا. صدّر المنتجات من البرنامج القديم إلى Excel أو CSV ثم اختر الملف هنا.'))}
+            (failed
+              ? state.error || t('تعذّر نقل البيانات تلقائيًا. أعد المحاولة أو استورد ملف Excel/CSV.')
+              : needsPassword
+                ? t('وُجدت قاعدة بيانات مشفّرة. يمكنك تجربة كلمة سرها، أو تصدير المنتجات من البرنامج القديم واستيرادها من ملف.')
+                : t('وُجدت قاعدة بيانات لا تُقرأ تلقائيًا. صدّر المنتجات من البرنامج القديم إلى Excel أو CSV ثم اختر الملف هنا.'))}
         </div>
         {state.sourceName ? (
           <div className="legacy-import-source">
@@ -147,12 +171,24 @@ const ActionScreen: React.FC<{
           </>
         ) : null}
 
+        {failed ? (
+          <Button
+            type="primary"
+            block
+            loading={busy === 'retry'}
+            disabled={busy !== ''}
+            onClick={() => void retry()}
+          >
+            {t('إعادة المحاولة')}
+          </Button>
+        ) : null}
+
         <div className="legacy-import-divider">
           <span>{needsPassword ? t('أو') : ''}</span>
         </div>
 
         <Button
-          type={needsPassword ? 'default' : 'primary'}
+          type={needsPassword || failed ? 'default' : 'primary'}
           block
           loading={busy === 'file'}
           disabled={busy !== ''}
@@ -161,7 +197,9 @@ const ActionScreen: React.FC<{
           {t('استيراد من ملف Excel / CSV')}
         </Button>
         <div className="legacy-import-hint legacy-import-hint--small">
-          {t('من البرنامج القديم: صدّر قائمة المنتجات إلى Excel أو CSV ثم اختر الملف (.xlsx أو .csv).')}
+          {failed
+            ? t('يمكنك إعادة المحاولة، أو استيراد المنتجات من ملف Excel/CSV، أو تخطي الآن وفتح البرنامج.')
+            : t('من البرنامج القديم: صدّر قائمة المنتجات إلى Excel أو CSV ثم اختر الملف (.xlsx أو .csv).')}
         </div>
 
         {error ? <Alert type="error" showIcon message={error} className="legacy-import-alert" /> : null}
@@ -229,7 +267,7 @@ export const LegacyImportGate: React.FC<{ children: React.ReactNode }> = ({ chil
   if (phase === 'scanning' || phase === 'importing') {
     return <ProgressScreen state={state!} />
   }
-  if ((phase === 'needs-password' || phase === 'needs-file') && apiRef.current) {
+  if ((phase === 'needs-password' || phase === 'needs-file' || phase === 'failed') && apiRef.current) {
     return <ActionScreen state={state!} api={apiRef.current} />
   }
   return <>{children}</>

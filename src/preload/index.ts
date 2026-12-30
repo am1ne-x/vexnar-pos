@@ -48,6 +48,7 @@ const ALLOWED_CHANNELS = new Set([
   'legacy-import:status',
   'legacy-import:password',
   'legacy-import:file',
+  'legacy-import:retry',
   'legacy-import:skip',
 ])
 
@@ -264,6 +265,8 @@ export interface CosmeticApi {
     submitPassword: (password: string) => Promise<LegacyImportPasswordResult>
     /** فتح نافذة اختيار ملف Excel/CSV واستيراده */
     importFromFile: () => Promise<LegacyImportFileResult>
+    /** إعادة المحاولة بعد فشل الاستيراد التلقائي */
+    retry: () => Promise<boolean>
     /** تخطّي الاستيراد التلقائي (تُكتب علامة الانتهاء) */
     skip: () => Promise<boolean>
   }
@@ -486,6 +489,7 @@ const api: CosmeticApi = {
     submitPassword: (password: string) =>
       safeInvoke('legacy-import:password', password) as Promise<LegacyImportPasswordResult>,
     importFromFile: () => safeInvoke('legacy-import:file') as Promise<LegacyImportFileResult>,
+    retry: () => safeInvoke('legacy-import:retry') as Promise<boolean>,
     skip: () => safeInvoke('legacy-import:skip') as Promise<boolean>,
   },
 }

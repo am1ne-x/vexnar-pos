@@ -14,7 +14,9 @@ export type LegacyImportPhase =
   | 'needs-password'
   /** تعذّر القراءة التلقائية: مسار Excel/CSV أو تخطٍّ */
   | 'needs-file'
-  /** انتهى هذا التشغيل (نجاح أو لا شيء أو خطأ) — تفتح الواجهة */
+  /** فشل الاستيراد التلقائي: شاشة إعادة المحاولة أو استيراد ملف أو تخطي */
+  | 'failed'
+  /** انتهى هذا التشغيل (نجاح أو لا شيء) — تفتح الواجهة */
   | 'done'
 
 export interface LegacyImportCounts {

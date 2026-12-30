@@ -6,6 +6,7 @@ import { ipcMain } from 'electron'
 import {
   getLegacyImportState,
   pickAndImportSpreadsheet,
+  retryLegacyImport,
   skipLegacyImport,
   submitLockedPassword,
 } from './service'
@@ -18,5 +19,6 @@ export function registerLegacyImportIpc(): void {
   ipcMain.handle('legacy-import:status', () => getLegacyImportState())
   ipcMain.handle('legacy-import:password', (_event, password: unknown) => submitLockedPassword(String(password ?? '')))
   ipcMain.handle('legacy-import:file', () => pickAndImportSpreadsheet())
+  ipcMain.handle('legacy-import:retry', () => retryLegacyImport())
   ipcMain.handle('legacy-import:skip', () => skipLegacyImport())
 }

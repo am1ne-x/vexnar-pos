@@ -369,6 +369,18 @@ function isIdLike(name: string): boolean {
   return k === 'id' || k.endsWith('_id') || k.startsWith('id_')
 }
 
+/** أعمدة حدّ التنبيه/الحد الأدنى لا تصلح ككمية مخزون حتى لو احتوت كلمة quantity/stock. */
+const MIN_QTY_TOKENS = new Set(['min', 'minimum', 'seuil', 'alerte', 'alert', 'threshold', 'reorder'])
+
+function exactFieldForColumn(key: string): ColumnField | null {
+  for (const field of Object.keys(FIELD_SYNONYMS) as ColumnField[]) {
+    for (const syn of FIELD_SYNONYMS[field]) {
+      if (normalizeKey(syn) === key) return field
+    }
+  }
+  return null
+}
+
 function bestColumnForField(
   field: ColumnField,
   columns: SourceColumn[],
@@ -380,11 +392,15 @@ function bestColumnForField(
     if (!columnTypeAllowed(field, col.dataType)) continue
     const key = normalizeKey(col.name)
     if (field !== 'categoryId' && isIdLike(col.name)) continue
+    if (field === 'stock' && key.split('_').some((token) => MIN_QTY_TOKENS.has(token))) continue
     let score = 0
     for (const syn of FIELD_SYNONYMS[field]) {
       score = Math.max(score, scoreColumnMatch(key, syn))
     }
     if (score <= 0) continue
+    // لا تسرق عمودًا يطابق حقلًا آخر تطابقًا تامًا عبر تطابق جزئي (مثل min_quantity لصالح stock)
+    const exactField = exactFieldForColumn(key)
+    if (exactField && exactField !== field && score < 1) continue
     // فضّل الأعمدة الأقصر والأكثر تطابقًا عند التساوي
     if (!best || score > best.score) best = { column: col.name, score }
   }

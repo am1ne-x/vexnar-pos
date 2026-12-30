@@ -69,6 +69,30 @@ export function newRunId(): string {
   return `${stamp}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+export type LegacyGateDecision = 'skip' | 'mark-existing' | 'run'
+
+/**
+ * قرار بوابة أول تشغيل:
+ *  - نسخة عميل/تجريبية أو معطّل صريح → skip
+ *  - علامة سابقة ليست `failed` → skip (نجح، لا يوجد مصدر، تخطّى المستخدم)
+ *  - علامة `failed` تُعاد المحاولة تلقائيًا ما دامت قاعدة Vexnar بلا منتجات
+ *  - قاعدة Vexnar غير جاهزة → skip (تُعاد المحاولة في التشغيل التالي)
+ *  - قاعدة Vexnar فيها منتجات → mark-existing
+ */
+export function decideLegacyImportGate(input: {
+  clientMode: boolean
+  trialBuild: boolean
+  disabled?: boolean
+  marker: LegacyMarker | null
+  productCount: number | null
+}): LegacyGateDecision {
+  if (input.clientMode || input.trialBuild || input.disabled) return 'skip'
+  if (input.marker && input.marker.status !== 'failed') return 'skip'
+  if (input.productCount === null) return 'skip'
+  if (input.productCount > 0) return 'mark-existing'
+  return 'run'
+}
+
 export function readMarker(): LegacyMarker | null {
   try {
     const file = stateFilePath()

@@ -23,11 +23,22 @@ import {
 } from '../../common/utils/legacyProductMap'
 import { selectCandidates, runDetection, type DiscoveryResult, type LockedCandidate } from './detect'
 import type { DumpOutcome } from './mysqlSource'
-import { ensureDir, newRunId, readMarker, removeDirSafe, reportsDir, backupsDir, workRoot, writeMarker } from './paths'
+import { loadMysqlAdminConfig } from './mysqlAdmin'
+import {
+  decideLegacyImportGate,
+  ensureDir,
+  newRunId,
+  readMarker,
+  removeDirSafe,
+  reportsDir,
+  backupsDir,
+  workRoot,
+  writeMarker,
+} from './paths'
 import { findMysqlBin, legacyScriptsDir } from './shell'
 
 let state: LegacyImportState = { phase: 'idle' }
-let started = false
+let running = false
 let pendingLocked: LockedCandidate[] = []
 let runReport: Record<string, unknown> | null = null
 let runId = ''
@@ -120,8 +131,10 @@ async function getVexnarIdentity(): Promise<{ dataDir: string; installDir: strin
 export async function prepareLegacyImportGate(opts: { clientMode: boolean; trialBuild: boolean }): Promise<boolean> {
   try {
     state = { phase: 'idle' }
-    if (opts.clientMode || opts.trialBuild || process.env.VEXNAR_LEGACY_IMPORT === '0') return false
-    if (readMarker()) return false
+    const disabled = process.env.VEXNAR_LEGACY_IMPORT === '0'
+    if (opts.clientMode || opts.trialBuild || disabled) return false
+    const marker = readMarker()
+    if (marker && marker.status !== 'failed') return false
 
     let productCount: number | null = null
     const { getDb } = await import('../../server/db/connection')
@@ -134,17 +147,32 @@ export async function prepareLegacyImportGate(opts: { clientMode: boolean; trial
         if (attempt < 23) await sleep(500)
       }
     }
-    if (productCount === null) {
-      console.warn('[LegacyImport] قاعدة Vexnar غير جاهزة؛ يُتخطى فحص أول تشغيل هذه المرة')
+    const decision = decideLegacyImportGate({
+      clientMode: opts.clientMode,
+      trialBuild: opts.trialBuild,
+      disabled,
+      marker,
+      productCount,
+    })
+    if (decision === 'skip') {
+      if (productCount === null) console.warn('[LegacyImport] قاعدة Vexnar غير جاهزة؛ يُتخطى فحص أول تشغيل هذه المرة')
       return false
     }
-    if (productCount > 0) {
+    if (decision === 'mark-existing') {
       writeMarker({ status: 'skipped-existing-data' })
       console.log('[LegacyImport] قاعدة Vexnar تحتوي منتجات مسبقًا — لا استيراد تلقائي')
       return false
     }
     runId = newRunId()
-    setState({ phase: 'scanning', step: 'البحث عن قاعدة بيانات المحل على هذا الحاسوب...' })
+    runReport = null
+    setState({
+      phase: 'scanning',
+      step: 'البحث عن قاعدة بيانات المحل على هذا الحاسوب...',
+      error: undefined,
+      reportPath: undefined,
+      counts: undefined,
+      sourceName: undefined,
+    })
     return true
   } catch (err) {
     console.warn('[LegacyImport] prepare failed:', errorText(err))
@@ -225,12 +253,22 @@ async function importRows(
   if (gateMode) setState({ phase: 'importing', step: 'إدخال المنتجات والمخزون في Vexnar...', sourceName: meta.source })
 
   const cfg = await loadDbConfig()
+  const adminCfg = cfg ? loadMysqlAdminConfig(cfg) : null
   const mysqlBin = findMysqlBin(lastClientBins)
   let backupPath: string | null = null
   let backupError: string | undefined
   if (cfg && mysqlBin) {
     try {
-      backupPath = await backupVexnarDatabase(cfg, backupsDir(), mysqlBin)
+      const backupCfg = adminCfg
+        ? {
+            host: adminCfg.host,
+            port: adminCfg.port,
+            user: adminCfg.user,
+            password: adminCfg.password,
+            database: cfg.database,
+          }
+        : cfg
+      backupPath = await backupVexnarDatabase(backupCfg, backupsDir(), mysqlBin)
     } catch (err) {
       backupError = errorText(err)
       console.warn('[LegacyImport] تعذر أخذ نسخة أمان:', backupError)
@@ -273,6 +311,7 @@ async function importRows(
     setState({
       phase: 'done',
       step: undefined,
+      error: undefined,
       sourceName: meta.source,
       reportPath,
       counts: {
@@ -306,8 +345,10 @@ async function tryMysqlSources(
   const { primaryDumpFiles, restoreDumpFile, readSourceTables, fetchMappedProductRows, dropTempSchema } =
     await import('./mysqlSource')
   const cfg = await loadDbConfig()
+  // القاعدة المؤقتة تحتاج صلاحية إنشاء قاعدة (root)؛ مستخدم التطبيق محصور في قاعدة Vexnar.
+  const adminCfg = cfg ? loadMysqlAdminConfig(cfg) ?? cfg : null
   const mysqlBin = findMysqlBin(discovery.clientBins) || findMysqlBin([])
-  if (!cfg || !mysqlBin) {
+  if (!cfg || !adminCfg || !mysqlBin) {
     report.warnings?.push('أدوات MySQL غير متوفرة لقراءة قاعدة المحل')
     return false
   }
@@ -347,8 +388,8 @@ async function tryMysqlSources(
         const schema = `vexnar_legacy_${randomBytes(4).toString('hex')}`
         try {
           setState({ phase: 'importing', step: `تحليل جداول ${f.database}...`, sourceName: f.database })
-          await restoreDumpFile(gzPath, schema, cfg, mysqlBin)
-          const tables = await readSourceTables(cfg, schema)
+          await restoreDumpFile(gzPath, schema, adminCfg, mysqlBin)
+          const tables = await readSourceTables(adminCfg, schema)
           const ranked = rankProductTables(tables)
           if (!ranked.length) {
             report.attempts.push({
@@ -361,7 +402,7 @@ async function tryMysqlSources(
             continue
           }
           const mapping = ranked[0]
-          const rows = await fetchMappedProductRows(cfg, schema, mapping)
+          const rows = await fetchMappedProductRows(adminCfg, schema, mapping)
           const attemptResult = await importRows(
             rows,
             {
@@ -381,7 +422,7 @@ async function tryMysqlSources(
             error: errorText(err),
           })
         } finally {
-          await dropTempSchema(cfg, schema)
+          await dropTempSchema(adminCfg, schema)
         }
       }
     } finally {
@@ -455,10 +496,18 @@ async function trySqliteSources(
   return false
 }
 
+/** ينهي المحاولة بحالة فشل قابلة لإعادة المحاولة (لا تفتح الواجهة فارغة). */
+function finishFailed(report: ImportSuccessMeta['report'], message: string): void {
+  report.finishedAt = new Date().toISOString()
+  const reportPath = writeJsonReport(`run-${currentRunId()}.json`, report)
+  writeMarker({ status: 'failed', reportPath, error: message })
+  setState({ phase: 'failed', step: undefined, reportPath, error: message })
+}
+
 /** يبدأ البحث والاستيراد بعد تحميل شاشة التقدّم. */
 export async function startLegacyImport(): Promise<void> {
-  if (started) return
-  started = true
+  if (running) return
+  running = true
   const runRoot = join(workRoot(), currentRunId())
   ensureDir(runRoot)
   const report = baseReport()
@@ -482,74 +531,90 @@ export async function startLegacyImport(): Promise<void> {
 
     if (!rawDetection) {
       report.warnings?.push('تعذر تشغيل كاشف قواعد البيانات')
-    } else {
-      // 1) MySQL/MariaDB
-      if (await tryMysqlSources(discovery, report, runRoot)) return
-      // 2) SQLite
-      const locked = [...discovery.locked]
-      if (await trySqliteSources(discovery, report, locked)) return
-
-      // 3) لم يُستورد شيء: هل توجد قاعدة محمية/مشفّرة أو محرك غير مدعوم؟
-      if (locked.length > 0) {
-        pendingLocked = locked
-        setState({
-          phase: 'needs-password',
-          lockedKind: locked[0].kind,
-          sourceName: locked[0].label,
-          step:
-            locked[0].kind === 'access'
-              ? 'توجد قاعدة بيانات Access محمية. أدخل كلمة السر أو استورد ملف Excel/CSV.'
-              : 'توجد قاعدة بيانات مشفّرة. أدخل كلمة السر أو استورد ملف Excel/CSV.',
-        })
-        return
-      }
-      if (discovery.unsupportedServices.length > 0) {
-        const svc = discovery.unsupportedServices[0]
-        pendingLocked = []
-        setState({
-          phase: 'needs-file',
-          lockedKind: svc.kind === 'firebird' ? 'firebird' : 'sqlserver',
-          sourceName: svc.name,
-          step: 'وُجدت قاعدة بيانات برنامج قديم لا تُقرأ تلقائيًا. صدّر المنتجات إلى Excel/CSV ثم اختر الملف.',
-        })
-        return
-      }
-      if (discovery.mysql.length === 0 && discovery.sqlite.length === 0 && locked.length === 0) {
-        report.warnings?.push('لم تُوجد قاعدة بيانات محل قديم على هذا الحاسوب')
-        report.finishedAt = new Date().toISOString()
-        const reportPath = writeJsonReport(`run-${currentRunId()}.json`, report)
-        writeMarker({ status: 'none-found', reportPath })
-        setState({ phase: 'done', step: undefined, reportPath })
-        return
-      }
-      // توجد مصادر لكن لم تُستورد منتجات منها
-      report.finishedAt = new Date().toISOString()
-      const reportPath = writeJsonReport(`run-${currentRunId()}.json`, report)
-      writeMarker({ status: 'failed', reportPath, error: 'لم تُستورد منتجات من القواعد المكتشفة' })
-      setState({ phase: 'done', step: undefined, reportPath, error: 'لم تُستورد منتجات من القواعد المكتشفة' })
+      finishFailed(
+        report,
+        'تعذّر تشغيل أداة البحث عن قاعدة بيانات البرنامج القديم. أعد المحاولة أو استورد ملف Excel/CSV.'
+      )
       return
     }
 
-    // فشل الكاشف نفسه
-    writeMarker({ status: 'failed', error: 'تعذر تشغيل كاشف قواعد البيانات' })
-    setState({ phase: 'done', step: undefined, error: 'تعذر تشغيل كاشف قواعد البيانات' })
+    // 1) MySQL/MariaDB
+    if (await tryMysqlSources(discovery, report, runRoot)) return
+    // 2) SQLite
+    const locked = [...discovery.locked]
+    if (await trySqliteSources(discovery, report, locked)) return
+
+    // 3) لم يُستورد شيء: هل توجد قاعدة محمية/مشفّرة أو محرك غير مدعوم؟
+    if (locked.length > 0) {
+      pendingLocked = locked
+      setState({
+        phase: 'needs-password',
+        lockedKind: locked[0].kind,
+        sourceName: locked[0].label,
+        step:
+          locked[0].kind === 'access'
+            ? 'توجد قاعدة بيانات Access محمية. أدخل كلمة السر أو استورد ملف Excel/CSV.'
+            : 'توجد قاعدة بيانات مشفّرة. أدخل كلمة السر أو استورد ملف Excel/CSV.',
+      })
+      return
+    }
+    if (discovery.unsupportedServices.length > 0) {
+      const svc = discovery.unsupportedServices[0]
+      pendingLocked = []
+      setState({
+        phase: 'needs-file',
+        lockedKind: svc.kind === 'firebird' ? 'firebird' : 'sqlserver',
+        sourceName: svc.name,
+        step: 'وُجدت قاعدة بيانات برنامج قديم لا تُقرأ تلقائيًا. صدّر المنتجات إلى Excel/CSV ثم اختر الملف.',
+      })
+      return
+    }
+    if (discovery.mysql.length === 0 && discovery.sqlite.length === 0 && locked.length === 0) {
+      report.warnings?.push('لم تُوجد قاعدة بيانات محل قديم على هذا الحاسوب')
+      report.finishedAt = new Date().toISOString()
+      const reportPath = writeJsonReport(`run-${currentRunId()}.json`, report)
+      writeMarker({ status: 'none-found', reportPath })
+      setState({ phase: 'done', step: undefined, reportPath })
+      return
+    }
+    // توجد مصادر لكن لم تُستورد منتجات منها
+    finishFailed(
+      report,
+      'لم نعثر على منتجات يمكن نقلها من قواعد البيانات المكتشفة. أعد المحاولة أو استورد ملف Excel/CSV من البرنامج القديم.'
+    )
   } catch (err) {
     console.error('[LegacyImport] فشل الاستيراد:', err)
-    report.finishedAt = new Date().toISOString()
     report.warnings?.push(errorText(err))
-    const reportPath = writeJsonReport(`run-${currentRunId()}.json`, report)
-    writeMarker({ status: 'failed', reportPath, error: errorText(err) })
-    setState({ phase: 'done', step: undefined, reportPath, error: errorText(err) })
+    finishFailed(report, `تعذّر نقل بيانات البرنامج القديم: ${errorText(err)}`)
   } finally {
     removeDirSafe(runRoot)
+    running = false
   }
+}
+
+/** إعادة المحاولة من شاشة الفشل دون إعادة تشغيل البرنامج. */
+export function retryLegacyImport(): boolean {
+  if (running) return false
+  runId = newRunId()
+  runReport = null
+  setState({
+    phase: 'scanning',
+    step: 'البحث عن قاعدة بيانات المحل على هذا الحاسوب...',
+    error: undefined,
+    reportPath: undefined,
+    counts: undefined,
+    sourceName: undefined,
+  })
+  void startLegacyImport()
+  return true
 }
 
 /**
  * استيراد ملف Excel/CSV مختار. يُستخدم من نافذة الحالة الاستثنائية ومن الإعدادات.
  */
 export async function importProductsFromSpreadsheet(filePath: string): Promise<LegacyImportFileResult> {
-  const gatePhase = state.phase === 'needs-password' || state.phase === 'needs-file' ? state.phase : null
+  const gatePhase =
+    state.phase === 'needs-password' || state.phase === 'needs-file' || state.phase === 'failed' ? state.phase : null
   try {
     if (gatePhase) setState({ phase: 'importing', step: 'قراءة ملف المنتجات...' })
     const { parseSpreadsheetFile } = await import('./excelCsv')
@@ -615,7 +680,7 @@ export async function submitLockedPassword(password: string): Promise<LegacyImpo
 export function skipLegacyImport(): boolean {
   pendingLocked = []
   writeMarker({ status: 'skipped-by-user' })
-  setState({ phase: 'done', step: undefined })
+  setState({ phase: 'done', step: undefined, error: undefined })
   return true
 }
 

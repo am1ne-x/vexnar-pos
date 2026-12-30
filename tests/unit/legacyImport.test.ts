@@ -78,6 +78,48 @@ describe('تمييز جدول المنتجات', () => {
     expect(detectProductTable(tables[3], tables)).toBeNull()
   })
 
+  it('لا يستخدم min_quantity أو stock_min ككمية مخزون ويقرأ الكمية من جدول stocks', () => {
+    const withMin: SourceTable[] = [
+      {
+        name: 'products',
+        columns: [
+          { name: 'id', dataType: 'int' },
+          { name: 'name', dataType: 'varchar' },
+          { name: 'price', dataType: 'decimal' },
+          { name: 'min_quantity', dataType: 'int' },
+        ],
+      },
+      {
+        name: 'stocks',
+        columns: [
+          { name: 'id', dataType: 'int' },
+          { name: 'product_id', dataType: 'int' },
+          { name: 'quantity', dataType: 'decimal' },
+          { name: 'min_quantity', dataType: 'int' },
+        ],
+      },
+    ]
+    const best = rankProductTables(withMin)[0]
+    expect(best.table).toBe('products')
+    expect(best.fields.stock).toBeUndefined()
+    expect(best.stockJoin?.table).toBe('stocks')
+    expect(best.fields.minQuantity).toBe('min_quantity')
+
+    const onlyMin: SourceTable[] = [
+      {
+        name: 'produits',
+        columns: [
+          { name: 'designation', dataType: 'varchar' },
+          { name: 'prix_vente', dataType: 'decimal' },
+          { name: 'stock_min', dataType: 'int' },
+        ],
+      },
+    ]
+    const mapped = detectProductTable(onlyMin[0], onlyMin)
+    expect(mapped?.fields.stock).toBeUndefined()
+    expect(mapped?.fields.minQuantity).toBe('stock_min')
+  })
+
   it('يتعرف على أسماء عربية للأعمدة', () => {
     const arabic: SourceTable[] = [
       {
