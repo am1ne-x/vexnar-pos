@@ -215,6 +215,49 @@ const ActionScreen: React.FC<{
   )
 }
 
+const DoneScreen: React.FC<{ state: LegacyImportState; onOpen: () => void }> = ({ state, onOpen }) => {
+  const counts = state.counts
+  if (!counts) return null
+  return (
+    <div className="legacy-import-screen" dir="rtl">
+      <Brand />
+      <div className="legacy-import-card">
+        <div className="legacy-import-check">✓</div>
+        <div className="legacy-import-title">{t('تم نقل بيانات المحل بنجاح')}</div>
+        {state.sourceName ? (
+          <div className="legacy-import-source">
+            <span>{t('المصدر')}:</span> <bdi>{state.sourceName}</bdi>
+          </div>
+        ) : null}
+        <div className="legacy-import-stats">
+          <div className="legacy-import-stat">
+            <span>{t('المنتجات المنقولة')}</span>
+            <b>{counts.products}</b>
+          </div>
+          <div className="legacy-import-stat legacy-import-stat--stock">
+            <span>{t('إجمالي كميات المخزون')}</span>
+            <b>{counts.stockUnits}</b>
+          </div>
+          <div className="legacy-import-stat">
+            <span>{t('الفئات')}</span>
+            <b>{counts.categories}</b>
+          </div>
+          {counts.skipped > 0 ? (
+            <div className="legacy-import-stat">
+              <span>{t('صفوف متجاهلة')}</span>
+              <b>{counts.skipped}</b>
+            </div>
+          ) : null}
+        </div>
+        <div className="legacy-import-hint">{t('نُقلت المنتجات مع كميات المخزون إلى Vexnar. راجع صفحة المخزون للتأكد من الأصناف.')}</div>
+        <Button type="primary" block onClick={onOpen}>
+          {t('فتح البرنامج')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 /**
  * بوابة أول تشغيل: تمنع الدخول إلى البرنامج أثناء البحث/الاستيراد التلقائي من
  * قاعدة بيانات المحل القديم، وتعرض التقدّم. بعد الانتهاء (أو في كل تشغيل لاحق)
@@ -224,6 +267,7 @@ export const LegacyImportGate: React.FC<{ children: React.ReactNode }> = ({ chil
   const apiRef = useRef<LegacyImportBridge | null>(getBridge())
   const [checked, setChecked] = useState(() => !apiRef.current)
   const [state, setState] = useState<LegacyImportState | null>(null)
+  const [acknowledged, setAcknowledged] = useState(false)
 
   useEffect(() => {
     const api = apiRef.current
@@ -267,8 +311,11 @@ export const LegacyImportGate: React.FC<{ children: React.ReactNode }> = ({ chil
   if (phase === 'scanning' || phase === 'importing') {
     return <ProgressScreen state={state!} />
   }
-  if ((phase === 'needs-password' || phase === 'needs-file' || phase === 'failed') && apiRef.current) {
-    return <ActionScreen state={state!} api={apiRef.current} />
+  if (phase === 'needs-password' || phase === 'needs-file' || phase === 'failed') {
+    if (apiRef.current) return <ActionScreen state={state!} api={apiRef.current} />
+  }
+  if (phase === 'done' && state?.counts && !acknowledged) {
+    return <DoneScreen state={state} onOpen={() => setAcknowledged(true)} />
   }
   return <>{children}</>
 }

@@ -380,6 +380,7 @@ export const Settings: React.FC = () => {
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
   const [legacyImporting, setLegacyImporting] = useState(false)
+  const [legacyRefreshing, setLegacyRefreshing] = useState(false)
   const [dataVersion, setDataVersion] = useState(0)
 
   // مصدر إعدادات الاتصال: من الإعدادات المحمّلة، أو من فحص الصحة في وضع الإنقاذ
@@ -436,6 +437,49 @@ export const Settings: React.FC = () => {
       message.error(e instanceof Error ? e.message : t('تعذر استيراد الملف'))
     } finally {
       setLegacyImporting(false)
+    }
+  }
+
+  const refreshLegacyStock = async (): Promise<void> => {
+    const bridge = (window as unknown as {
+      api?: {
+        legacyImport?: {
+          refreshFromDatabase: () => Promise<{
+            ok: boolean
+            updated?: number
+            alreadyHadStock?: number
+            unmatched?: number
+            stockUnitsAdded?: number
+            error?: string
+          }>
+        }
+      }
+    }).api?.legacyImport
+    if (!bridge) {
+      message.warning(t('هذه الميزة متاحة في تطبيق سطح المكتب فقط'))
+      return
+    }
+    setLegacyRefreshing(true)
+    try {
+      const res = await bridge.refreshFromDatabase()
+      if (!res?.ok) {
+        message.error(res?.error || t('تعذر استكمال كميات المخزون'))
+        return
+      }
+      const updated = res.updated ?? 0
+      const units = res.stockUnitsAdded ?? 0
+      if (updated > 0) {
+        message.success(
+          t('تم استكمال كميات المخزون لـ {n} منتجًا ({u} وحدة)', { n: updated, u: units })
+        )
+      } else {
+        message.info(t('كل المنتجات المطابقة لديها كميات مخزون مسبقًا؛ لم يُعدَّل شيء'))
+      }
+      void queryClient.invalidateQueries()
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : t('تعذر استكمال كميات المخزون'))
+    } finally {
+      setLegacyRefreshing(false)
     }
   }
 
@@ -1504,6 +1548,14 @@ export const Settings: React.FC = () => {
         >
           <Button loading={legacyImporting} onClick={() => void importLegacySpreadsheet()}>
             {t('اختيار ملف واستيراد')}
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label={t('استكمال كميات المخزون الناقصة')}
+          desc={t('إن استُوردت المنتجات بكميات فارغة، يقرأ قاعدة البرنامج القديم ويضع الكمية للمنتجات التي مخزونها صفر فقط دون تعديل المنتجات التي لها مخزون ودون تكرار المنتجات.')}
+        >
+          <Button loading={legacyRefreshing} onClick={() => void refreshLegacyStock()}>
+            {t('استكمال المخزون من البرنامج القديم')}
           </Button>
         </SettingsRow>
       </section>

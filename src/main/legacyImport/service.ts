@@ -14,9 +14,15 @@ import { randomBytes } from 'crypto'
 import { existsSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { BrowserWindow, dialog } from 'electron'
-import type { LegacyImportFileResult, LegacyImportPasswordResult, LegacyImportState } from '../../common/legacyImport'
+import type {
+  LegacyImportFileResult,
+  LegacyImportPasswordResult,
+  LegacyImportState,
+  LegacyStockRefreshResult,
+} from '../../common/legacyImport'
 import {
   buildNormalizedProducts,
+  planStockRefill,
   rankProductTables,
   type ProductTableMapping,
   type ProductNormalizationResult,
@@ -189,6 +195,10 @@ interface RunAttempt {
   warnings?: ProductNormalizationResult['warnings']
   error?: string
   mappingInfo?: Partial<ProductTableMapping>
+  updated?: number
+  alreadyHadStock?: number
+  unmatched?: number
+  stockUnitsAdded?: number
 }
 
 interface ImportSuccessMeta {
@@ -220,6 +230,37 @@ async function importRows(
   const { getDb } = await import('../../server/db/connection')
   const { importProductsIntoVexnar, backupVexnarDatabase } = await import('./dbImport')
   const db = getDb()
+
+  const hasStockKey = rows.some((row) => Object.prototype.hasOwnProperty.call(row, 'stock'))
+  const stockSource =
+    meta.mapping?.fields?.stock
+      ? { kind: 'column', column: meta.mapping.fields.stock }
+      : meta.mapping?.stockJoin
+        ? {
+            kind: 'table',
+            table: meta.mapping.stockJoin.table,
+            quantity: meta.mapping.stockJoin.quantity,
+            link: meta.mapping.stockJoin.productId,
+            linkField: meta.mapping.stockJoin.linkField ?? 'id',
+          }
+        : hasStockKey
+          ? { kind: 'column', column: 'stock' }
+          : null
+
+  if (!stockSource && (meta.mapping || gateMode)) {
+    const message =
+      'لم يُعثر على كمية المخزون في البرنامج القديم (لا عمود كمية في المنتجات ولا جدول مخزون مرتبط). لم يُنقل أي منتج حتى لا تُستورد الكميات صفرًا؛ راجع البرنامج القديم أو استورد ملف Excel/CSV يحتوي عمودًا للكمية.'
+    meta.report.attempts.push({
+      source: meta.source,
+      mapping: meta.mapping?.table,
+      rows: rows.length,
+      products: 0,
+      skipped: 0,
+      error: message,
+      mappingInfo: meta.mapping,
+    })
+    return { ok: false, error: message }
+  }
 
   let existingBarcodes: string[] = []
   let existingInternal: string[] = []
@@ -293,6 +334,7 @@ async function importRows(
       skippedInternalCodes: result.skippedInternalCodes,
     },
     verification: result.verification,
+    stockSource,
     backupPath,
     backupError,
     warnings: normalized.warnings,
@@ -337,10 +379,17 @@ function baseReport(): ImportSuccessMeta['report'] {
   return { startedAt: new Date().toISOString(), attempts: [], warnings: [] }
 }
 
+type LegacyRowsConsumer = (
+  rows: Array<Record<string, unknown>>,
+  meta: ImportSuccessMeta
+) => Promise<{ ok: boolean; error?: string }>
+
 async function tryMysqlSources(
   discovery: DiscoveryResult,
   report: ImportSuccessMeta['report'],
-  runRoot: string
+  runRoot: string,
+  consume: LegacyRowsConsumer,
+  gateMode = true
 ): Promise<boolean> {
   const { primaryDumpFiles, restoreDumpFile, readSourceTables, fetchMappedProductRows, dropTempSchema } =
     await import('./mysqlSource')
@@ -354,7 +403,7 @@ async function tryMysqlSources(
   }
   for (let i = 0; i < discovery.mysql.length; i++) {
     const cand = discovery.mysql[i]
-    setState({ phase: 'scanning', step: `قراءة قاعدة بيانات MySQL (${cand.label})...`, sourceName: cand.label })
+    if (gateMode) setState({ phase: 'scanning', step: `قراءة قاعدة بيانات MySQL (${cand.label})...`, sourceName: cand.label })
     const outRoot = join(runRoot, `mysql-${i}`)
     let outcome: DumpOutcome
     try {
@@ -387,7 +436,7 @@ async function tryMysqlSources(
         if (!existsSync(gzPath)) continue
         const schema = `vexnar_legacy_${randomBytes(4).toString('hex')}`
         try {
-          setState({ phase: 'importing', step: `تحليل جداول ${f.database}...`, sourceName: f.database })
+          if (gateMode) setState({ phase: 'importing', step: `تحليل جداول ${f.database}...`, sourceName: f.database })
           await restoreDumpFile(gzPath, schema, adminCfg, mysqlBin)
           const tables = await readSourceTables(adminCfg, schema)
           const ranked = rankProductTables(tables)
@@ -401,18 +450,27 @@ async function tryMysqlSources(
             })
             continue
           }
-          const mapping = ranked[0]
-          const rows = await fetchMappedProductRows(adminCfg, schema, mapping)
-          const attemptResult = await importRows(
-            rows,
-            {
+          for (const mapping of ranked.slice(0, 5)) {
+            if (!mapping.fields.stock && !mapping.stockJoin) {
+              report.attempts.push({
+                source: `MySQL: ${cand.label} / ${f.database}`,
+                mapping: mapping.table,
+                rows: 0,
+                products: 0,
+                skipped: 0,
+                error: 'لم أجد عمود كمية المخزون ولا جدول مخزون مرتبطًا بجدول المنتجات',
+                mappingInfo: mapping,
+              })
+              continue
+            }
+            const rows = await fetchMappedProductRows(adminCfg, schema, mapping)
+            const attemptResult = await consume(rows, {
               source: `MySQL — ${f.database} (${cand.label})`,
               report,
               mapping,
-            },
-            true
-          )
-          if (attemptResult.ok) return true
+            })
+            if (attemptResult.ok) return true
+          }
         } catch (err) {
           report.attempts.push({
             source: `MySQL: ${cand.label} / ${f.database}`,
@@ -435,11 +493,13 @@ async function tryMysqlSources(
 async function trySqliteSources(
   discovery: DiscoveryResult,
   report: ImportSuccessMeta['report'],
-  lockedOut: LockedCandidate[]
+  lockedOut: LockedCandidate[],
+  consume: LegacyRowsConsumer,
+  gateMode = true
 ): Promise<boolean> {
   const { openSqliteSource, closeSqliteSource, fetchSqliteRows } = await import('./sqliteSource')
   for (const cand of discovery.sqlite) {
-    setState({ phase: 'scanning', step: `قراءة قاعدة ${cand.label}...`, sourceName: cand.label })
+    if (gateMode) setState({ phase: 'scanning', step: `قراءة قاعدة ${cand.label}...`, sourceName: cand.label })
     const opened = await openSqliteSource(cand.path)
     if (!opened.ok || !opened.tables || !opened.db) {
       report.attempts.push({
@@ -469,15 +529,11 @@ async function trySqliteSources(
       for (const mapping of ranked.slice(0, 3)) {
         try {
           const rows = fetchSqliteRows(opened.db, mapping)
-          const attemptResult = await importRows(
-            rows,
-            {
-              source: `SQLite — ${cand.label}`,
-              report,
-              mapping,
-            },
-            true
-          )
+          const attemptResult = await consume(rows, {
+            source: `SQLite — ${cand.label}`,
+            report,
+            mapping,
+          })
           if (attemptResult.ok) return true
         } catch (err) {
           report.attempts.push({
@@ -538,11 +594,13 @@ export async function startLegacyImport(): Promise<void> {
       return
     }
 
+    const gateImporter: LegacyRowsConsumer = (rows, meta) => importRows(rows, meta, true)
+
     // 1) MySQL/MariaDB
-    if (await tryMysqlSources(discovery, report, runRoot)) return
+    if (await tryMysqlSources(discovery, report, runRoot, gateImporter)) return
     // 2) SQLite
     const locked = [...discovery.locked]
-    if (await trySqliteSources(discovery, report, locked)) return
+    if (await trySqliteSources(discovery, report, locked, gateImporter)) return
 
     // 3) لم يُستورد شيء: هل توجد قاعدة محمية/مشفّرة أو محرك غير مدعوم؟
     if (locked.length > 0) {
@@ -578,9 +636,12 @@ export async function startLegacyImport(): Promise<void> {
       return
     }
     // توجد مصادر لكن لم تُستورد منتجات منها
+    const stockMissing = report.attempts.some((a) => a.error?.includes('كمية المخزون'))
     finishFailed(
       report,
-      'لم نعثر على منتجات يمكن نقلها من قواعد البيانات المكتشفة. أعد المحاولة أو استورد ملف Excel/CSV من البرنامج القديم.'
+      stockMissing
+        ? 'وُجدت منتجات في البرنامج القديم لكن لم نجد كميات المخزون (لا عمود كمية في المنتجات ولا جدول مخزون مرتبط). لم يُنقل شيء حتى لا تُستورد الكميات صفرًا؛ راجع البرنامج القديم أو استورد ملف Excel/CSV يحتوي عمود الكمية.'
+        : 'لم نعثر على منتجات يمكن نقلها من قواعد البيانات المكتشفة. أعد المحاولة أو استورد ملف Excel/CSV من البرنامج القديم.'
     )
   } catch (err) {
     console.error('[LegacyImport] فشل الاستيراد:', err)
@@ -607,6 +668,173 @@ export function retryLegacyImport(): boolean {
   })
   void startLegacyImport()
   return true
+}
+
+/** استكمال كميات المخزون الناقصة (المنتجات التي كميتها صفر) من قاعدة البرنامج القديم. */
+let refreshResult: LegacyStockRefreshResult | null = null
+
+async function refreshRows(
+  rows: Array<Record<string, unknown>>,
+  meta: ImportSuccessMeta
+): Promise<{ ok: boolean; error?: string }> {
+  const mapping = meta.mapping
+  if (!mapping || (!mapping.fields?.stock && !mapping.stockJoin)) {
+    const message = 'لم يُعثر على كمية المخزون في هذا الجدول'
+    meta.report.attempts.push({
+      source: meta.source,
+      mapping: mapping?.table,
+      rows: rows.length,
+      products: 0,
+      skipped: 0,
+      error: message,
+      mappingInfo: mapping,
+    })
+    return { ok: false, error: message }
+  }
+  const { getDb } = await import('../../server/db/connection')
+  const db = getDb()
+  // بلا استبعاد الموجود: الباركود الموجود في Vexnar هو مفتاح المطابقة
+  const normalized = buildNormalizedProducts(rows)
+  const existing = (await db('products')
+    .whereNull('deleted_at')
+    .select('id', 'name', 'barcode', 'internal_code', 'quantity')) as Array<{
+    id: number
+    name: string
+    barcode: string | null
+    internal_code: string | null
+    quantity: number | string
+  }>
+  const plan = planStockRefill(existing, normalized.products)
+  const attempt: RunAttempt = {
+    source: meta.source,
+    mapping: mapping.table,
+    rows: rows.length,
+    products: normalized.products.length,
+    skipped: normalized.skippedTotal,
+    warnings: normalized.warnings,
+    mappingInfo: mapping,
+    updated: 0,
+    alreadyHadStock: plan.alreadyHadStock,
+    unmatched: plan.unmatched,
+    stockUnitsAdded: 0,
+  }
+  if (plan.updates.length === 0 && plan.alreadyHadStock === 0 && plan.zeroTarget === 0) {
+    attempt.error = 'لا توجد منتجات مطابقة لمنتجات Vexnar الحالية'
+    meta.report.attempts.push(attempt)
+    return { ok: false, error: attempt.error }
+  }
+
+  let backupPath: string | null = null
+  let backupError: string | undefined
+  if (plan.updates.length > 0) {
+    const cfg = await loadDbConfig()
+    const adminCfg = cfg ? loadMysqlAdminConfig(cfg) : null
+    const mysqlBin = findMysqlBin(lastClientBins)
+    if (cfg && mysqlBin) {
+      try {
+        const backupCfg = adminCfg
+          ? { host: adminCfg.host, port: adminCfg.port, user: adminCfg.user, password: adminCfg.password, database: cfg.database }
+          : cfg
+        const { backupVexnarDatabase } = await import('./dbImport')
+        backupPath = await backupVexnarDatabase(backupCfg, backupsDir(), mysqlBin)
+      } catch (err) {
+        backupError = errorText(err)
+        console.warn('[LegacyImport] تعذر أخذ نسخة أمان قبل استكمال المخزون:', backupError)
+      }
+    } else {
+      backupError = 'أدوات MySQL غير متوفرة لأخذ نسخة أمان'
+    }
+  }
+
+  const { refillStockInVexnar } = await import('./dbImport')
+  const applied = await refillStockInVexnar(db as never, plan.updates)
+  attempt.updated = applied.updated
+  attempt.stockUnitsAdded = applied.stockUnitsAdded
+  attempt.alreadyHadStock = plan.alreadyHadStock + applied.skippedChanged
+  meta.report.attempts.push(attempt)
+  refreshResult = {
+    ok: true,
+    updated: applied.updated,
+    alreadyHadStock: plan.alreadyHadStock + applied.skippedChanged,
+    unmatched: plan.unmatched,
+    stockUnitsAdded: applied.stockUnitsAdded,
+    source: meta.source,
+    backupPath,
+    backupError,
+    verification: applied.verification,
+  }
+  return { ok: true }
+}
+
+/**
+ * يستكمل كميات المخزون للمنتجات الموجودة التي كميتها صفر من قاعدة البرنامج القديم
+ * (مثل جهاز استورد المنتجات سابقًا بكميات صفراء). لا يضيف منتجات جديدة ولا يمسّ
+ * منتجًا له مخزون، ويأخذ نسخة أمان قبل التعديل.
+ */
+export async function refreshStockFromLegacyDatabase(): Promise<LegacyStockRefreshResult> {
+  if (running) return { ok: false, error: 'عملية استيراد أخرى قيد التشغيل، انتظر انتهاءها' }
+  if (state.phase === 'scanning' || state.phase === 'importing') {
+    return { ok: false, error: 'الاستيراد التلقائي قيد التشغيل، انتظر انتهاءه' }
+  }
+  running = true
+  refreshResult = null
+  const refreshRunId = newRunId()
+  const runRoot = join(workRoot(), refreshRunId)
+  ensureDir(runRoot)
+  const report = baseReport()
+  try {
+    const rawDetection = await runDetection(20)
+    if (!rawDetection) {
+      return { ok: false, error: 'تعذّر تشغيل أداة البحث عن قاعدة بيانات البرنامج القديم.' }
+    }
+    const identity = await getVexnarIdentity()
+    const discovery = selectCandidates(rawDetection, {
+      excludeDataDirs: identity.dataDir ? [identity.dataDir] : [],
+      excludePrefixes: [identity.installDir, identity.appDataDir, identity.programDataDir].filter(Boolean),
+    })
+    lastClientBins = discovery.clientBins
+    report.detectionSummary = {
+      mysqlTargets: discovery.mysql.map((m) => ({ label: m.label, dataDir: m.dataDir, port: m.port, running: m.running })),
+      sqliteCandidates: discovery.sqlite.map((s) => ({ path: s.path, label: s.label, bytes: s.bytes })),
+      locked: discovery.locked.map((l) => ({ path: l.path, kind: l.kind, label: l.label })),
+      unsupportedServices: discovery.unsupportedServices,
+      warnings: discovery.warnings,
+    }
+    writeJsonReport(`detect-stock-refresh-${refreshRunId}.json`, rawDetection)
+
+    const done =
+      (await tryMysqlSources(discovery, report, runRoot, refreshRows, false)) ||
+      (await trySqliteSources(discovery, report, [], refreshRows, false))
+    report.finishedAt = new Date().toISOString()
+    const result = refreshResult as LegacyStockRefreshResult | null
+    if (done && result) {
+      report.result = result as unknown as Record<string, unknown>
+      const reportPath = writeJsonReport(`stock-refresh-${refreshRunId}.json`, report)
+      result.reportPath = reportPath
+      return result
+    }
+    const reportPath = writeJsonReport(`stock-refresh-${refreshRunId}.json`, report)
+    const hadStockSource = report.attempts.some((a) => a.error?.includes('كمية المخزون'))
+    return {
+      ok: false,
+      reportPath,
+      error: hadStockSource
+        ? 'لم يُعثر على كمية المخزون في قاعدة البرنامج القديم. تأكد من تشغيل البرنامج القديم على هذا الحاسوب أو استورد ملف Excel/CSV يحتوي عمود الكمية.'
+        : 'لم نجد قاعدة برنامج قديم فيها منتجات وكميات مخزون مطابقة لمنتجات Vexnar الحالية.',
+    }
+  } catch (err) {
+    report.finishedAt = new Date().toISOString()
+    report.warnings?.push(errorText(err))
+    const reportPath = writeJsonReport(`stock-refresh-${refreshRunId}.json`, report)
+    return {
+      ok: false,
+      reportPath,
+      error: `تعذّر استكمال المخزون من البرنامج القديم: ${errorText(err)}`,
+    }
+  } finally {
+    removeDirSafe(runRoot)
+    running = false
+  }
 }
 
 /**

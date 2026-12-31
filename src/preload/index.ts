@@ -3,6 +3,7 @@ import type {
   LegacyImportFileResult,
   LegacyImportPasswordResult,
   LegacyImportState,
+  LegacyStockRefreshResult,
 } from '../common/legacyImport'
 
 /**
@@ -50,6 +51,7 @@ const ALLOWED_CHANNELS = new Set([
   'legacy-import:file',
   'legacy-import:retry',
   'legacy-import:skip',
+  'legacy-import:refresh-stock',
 ])
 
 function safeInvoke(channel: string, ...args: unknown[]): Promise<unknown> {
@@ -269,6 +271,8 @@ export interface CosmeticApi {
     retry: () => Promise<boolean>
     /** تخطّي الاستيراد التلقائي (تُكتب علامة الانتهاء) */
     skip: () => Promise<boolean>
+    /** استكمال كميات المخزون الناقصة (التي كميتها صفر) من قاعدة البرنامج القديم */
+    refreshFromDatabase: () => Promise<LegacyStockRefreshResult>
   }
 }
 
@@ -491,6 +495,7 @@ const api: CosmeticApi = {
     importFromFile: () => safeInvoke('legacy-import:file') as Promise<LegacyImportFileResult>,
     retry: () => safeInvoke('legacy-import:retry') as Promise<boolean>,
     skip: () => safeInvoke('legacy-import:skip') as Promise<boolean>,
+    refreshFromDatabase: () => safeInvoke('legacy-import:refresh-stock') as Promise<LegacyStockRefreshResult>,
   },
 }
 

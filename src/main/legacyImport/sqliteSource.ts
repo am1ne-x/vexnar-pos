@@ -5,7 +5,12 @@
  */
 import { readFileSync, statSync } from 'fs'
 import initSqlJs, { type SqlJsDatabase, type SqlJsStatic } from 'sql.js'
-import type { ProductTableMapping, SourceColumn, SourceTable } from '../../common/utils/legacyProductMap'
+import {
+  aggregateStockIntoRows,
+  type ProductTableMapping,
+  type SourceColumn,
+  type SourceTable,
+} from '../../common/utils/legacyProductMap'
 
 const SQLITE_MAGIC = 'SQLite format 3\0'
 const MAX_SQLITE_BYTES = 256 * 1024 * 1024
@@ -76,6 +81,7 @@ function listSqliteTables(db: SqlJsDatabase): SourceTable[] {
     const columns: SourceColumn[] = cols.map((row) => ({
       name: String(row[1]),
       dataType: String(row[2] || '').toLowerCase(),
+      primaryKey: Number(row[5] || 0) > 0,
     }))
     if (columns.length) tables.push({ name, columns })
   }
@@ -101,15 +107,12 @@ export function fetchSqliteRows(db: SqlJsDatabase, mapping: ProductTableMapping)
   if (fields.oldPrice) add('old_price', cast(`t.${quoteId(fields.oldPrice)}`))
   if (fields.stock) {
     add('stock', cast(`t.${quoteId(fields.stock)}`))
-  } else if (mapping.stockJoin && mapping.idColumn) {
-    const sub = `(SELECT SUM(${cast(`s.${quoteId(mapping.stockJoin.quantity)}`)}) FROM ${quoteId(mapping.stockJoin.table)} s WHERE s.${quoteId(mapping.stockJoin.productId)} = t.${quoteId(mapping.idColumn)})`
-    add('stock', cast(sub))
+  }
+  if (mapping.idColumn) {
+    add('__link', cast(`t.${quoteId(mapping.idColumn)}`))
   }
   if (fields.minQuantity) {
     add('min_quantity', cast(`t.${quoteId(fields.minQuantity)}`))
-  } else if (mapping.stockJoin?.minQuantity && mapping.idColumn) {
-    const sub = `(SELECT MAX(${cast(`s.${quoteId(mapping.stockJoin.minQuantity)}`)}) FROM ${quoteId(mapping.stockJoin.table)} s WHERE s.${quoteId(mapping.stockJoin.productId)} = t.${quoteId(mapping.idColumn)})`
-    add('min_quantity', cast(sub))
   }
   if (mapping.categoryJoin && fields.categoryId) {
     const sub = `(SELECT c.${quoteId(mapping.categoryJoin.nameColumn)} FROM ${quoteId(mapping.categoryJoin.table)} c WHERE c.${quoteId(mapping.categoryJoin.idColumn)} = t.${quoteId(fields.categoryId)} LIMIT 1)`
@@ -119,7 +122,22 @@ export function fetchSqliteRows(db: SqlJsDatabase, mapping: ProductTableMapping)
   }
   if (fields.createdAt) add('created_at', cast(`t.${quoteId(fields.createdAt)}`))
 
-  const res = db.exec(`SELECT ${selects.join(', ')} FROM ${t} t`)
+  const result = execToObjects(db, `SELECT ${selects.join(', ')} FROM ${t} t`)
+  if (mapping.stockJoin) {
+    const join = mapping.stockJoin
+    const stockSelects = [
+      `${cast(quoteId(join.productId))} AS __link`,
+      `${cast(quoteId(join.quantity))} AS __qty`,
+    ]
+    if (join.minQuantity) stockSelects.push(`${cast(quoteId(join.minQuantity))} AS __min`)
+    const stockRows = execToObjects(db, `SELECT ${stockSelects.join(', ')} FROM ${quoteId(join.table)}`)
+    aggregateStockIntoRows(result, stockRows, mapping)
+  }
+  return result
+}
+
+function execToObjects(db: SqlJsDatabase, sql: string): Array<Record<string, unknown>> {
+  const res = db.exec(sql)
   const result: Array<Record<string, unknown>> = []
   const out = res[0]
   if (!out) return result

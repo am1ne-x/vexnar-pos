@@ -6,6 +6,7 @@ import { ipcMain } from 'electron'
 import {
   getLegacyImportState,
   pickAndImportSpreadsheet,
+  refreshStockFromLegacyDatabase,
   retryLegacyImport,
   skipLegacyImport,
   submitLockedPassword,
@@ -21,4 +22,5 @@ export function registerLegacyImportIpc(): void {
   ipcMain.handle('legacy-import:file', () => pickAndImportSpreadsheet())
   ipcMain.handle('legacy-import:retry', () => retryLegacyImport())
   ipcMain.handle('legacy-import:skip', () => skipLegacyImport())
+  ipcMain.handle('legacy-import:refresh-stock', () => refreshStockFromLegacyDatabase())
 }

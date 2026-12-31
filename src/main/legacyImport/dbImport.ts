@@ -10,7 +10,7 @@ import { spawn } from 'child_process'
 import { createWriteStream, existsSync, statSync, unlinkSync } from 'fs'
 import { join } from 'path'
 import type { Knex } from 'knex'
-import type { NormalizedProduct } from '../../common/utils/legacyProductMap'
+import type { NormalizedProduct, StockRefillUpdate } from '../../common/utils/legacyProductMap'
 import { ensureDir } from './paths'
 
 export interface ImportResult {
@@ -121,6 +121,119 @@ export async function backupVexnarDatabase(
     throw new Error(`تعذر أخذ نسخة أمان من قاعدة Vexnar: ${res.stderr.trim().slice(-300)}`)
   }
   return target
+}
+
+export interface StockRefillApplyResult {
+  updated: number
+  skippedChanged: number
+  stockUnitsAdded: number
+  verification: {
+    products: number
+    quantitySum: number
+    batchQtySum: number
+    ok: boolean
+  }
+}
+
+/**
+ * استكمال كميات المخزون للمنتجات التي كميتها صفر فقط:
+ * يضيف دفعة وحركة مخزون لكل منتج ويضبط products.quantity، ثم يتحقق قبل الالتزام.
+ * أي منتج تغيّرت كميته منذ التخطيط (صار له مخزون) يُتجاهل ولا يُمسّ.
+ */
+export async function refillStockInVexnar(db: Knex, updates: StockRefillUpdate[]): Promise<StockRefillApplyResult> {
+  if (!updates.length) {
+    return {
+      updated: 0,
+      skippedChanged: 0,
+      stockUnitsAdded: 0,
+      verification: { products: 0, quantitySum: 0, batchQtySum: 0, ok: true },
+    }
+  }
+  return db.transaction(async (trx) => {
+    const ids = updates.map((u) => u.productId)
+    const existing = (await trx('products').whereIn('id', ids).select('id', 'name', 'quantity', 'purchase_price')) as Array<{
+      id: number
+      name: string
+      quantity: number | string
+      purchase_price: number | string
+    }>
+    const byId = new Map<number, (typeof existing)[number]>()
+    for (const row of existing) byId.set(Number(row.id), row)
+
+    const appliedIds: number[] = []
+    const batchRows: Array<Record<string, unknown>> = []
+    const movementRows: Array<Record<string, unknown>> = []
+    let skippedChanged = 0
+    let stockUnitsAdded = 0
+
+    for (const u of updates) {
+      const product = byId.get(Number(u.productId))
+      if (!product) {
+        skippedChanged++
+        continue
+      }
+      // لا نمسّ منتجًا صار له مخزون بعد التخطيط
+      if (Math.abs(Number(product.quantity) || 0) > 0.0005) {
+        skippedChanged++
+        continue
+      }
+      const qty = roundQty(u.quantity)
+      if (!(qty > 0)) continue
+      await trx('products').where({ id: u.productId }).update({ quantity: qty })
+      appliedIds.push(Number(u.productId))
+      stockUnitsAdded = roundQty(stockUnitsAdded + qty)
+      batchRows.push({
+        product_id: u.productId,
+        purchase_id: null,
+        quantity: qty,
+        remaining_quantity: qty,
+        purchase_price: Number(product.purchase_price) || 0,
+        expiry_date: null,
+      })
+      movementRows.push({
+        product_id: u.productId,
+        type: 'adjustment',
+        quantity: qty,
+        direction: 'in',
+        reference_type: 'legacy_stock_refill',
+        notes: 'استكمال كمية المخزون من البرنامج القديم',
+      })
+    }
+
+    for (const part of chunk(batchRows, 200)) await trx('stock_batches').insert(part)
+    for (const part of chunk(movementRows, 200)) await trx('stock_movements').insert(part)
+
+    let count = 0
+    let qtySum = 0
+    let batchQtySum = 0
+    if (appliedIds.length > 0) {
+      const agg = firstRow<{ c: number | string; q: number | string }>(
+        await trx.raw('SELECT COUNT(*) AS c, COALESCE(SUM(quantity),0) AS q FROM products WHERE id IN (?)', [appliedIds])
+      )
+      const batchAgg = firstRow<{ q: number | string }>(
+        await trx.raw('SELECT COALESCE(SUM(remaining_quantity),0) AS q FROM stock_batches WHERE product_id IN (?)', [appliedIds])
+      )
+      count = Number(agg?.c ?? 0)
+      qtySum = roundQty(Number(agg?.q ?? 0))
+      batchQtySum = roundQty(Number(batchAgg?.q ?? 0))
+    }
+    const ok =
+      appliedIds.length === 0 ||
+      (count === appliedIds.length &&
+        Math.abs(qtySum - stockUnitsAdded) <= 0.002 &&
+        Math.abs(batchQtySum - stockUnitsAdded) <= 0.002)
+    if (!ok) {
+      throw new Error(
+        `فشل التحقق من استكمال المخزون: المنتجات ${count}/${appliedIds.length}، الكمية ${qtySum} والمتوقع ${stockUnitsAdded}، الدفعات ${batchQtySum}`
+      )
+    }
+    return {
+      updated: appliedIds.length,
+      skippedChanged,
+      stockUnitsAdded,
+      verification: { products: count, quantitySum: qtySum, batchQtySum, ok },
+    }
+  })
 }
 
 /**

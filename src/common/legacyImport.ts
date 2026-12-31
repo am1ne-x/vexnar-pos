@@ -53,3 +53,17 @@ export interface LegacyImportPasswordResult {
   ok: boolean
   error?: string
 }
+
+export interface LegacyStockRefreshResult {
+  ok: boolean
+  updated?: number
+  alreadyHadStock?: number
+  unmatched?: number
+  stockUnitsAdded?: number
+  source?: string
+  reportPath?: string
+  error?: string
+  backupPath?: string | null
+  backupError?: string
+  verification?: unknown
+}

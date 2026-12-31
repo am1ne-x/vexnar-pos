@@ -104,6 +104,27 @@ describe('بوابة الاستيراد التلقائي', () => {
     await waitFor(() => expect(screen.getByText('APP')).toBeTruthy())
   })
 
+  it('تعرض ملخص الكميات بعد نجاح النقل ثم تفتح البرنامج بزر', async () => {
+    const { push } = installBridge({ phase: 'importing', step: 'إدخال المنتجات...' })
+    render(
+      <LegacyImportGate>
+        <div>APP</div>
+      </LegacyImportGate>
+    )
+    await waitFor(() => expect(screen.getByText('إدخال المنتجات...')).toBeTruthy())
+    push({
+      phase: 'done',
+      sourceName: 'MySQL — magasin',
+      counts: { products: 5, skipped: 1, categories: 2, stockUnits: 123 },
+    })
+    await waitFor(() => expect(screen.getByText('تم نقل بيانات المحل بنجاح')).toBeTruthy())
+    expect(screen.getByText('123')).toBeTruthy()
+    expect(screen.getByText('5')).toBeTruthy()
+    expect(screen.queryByText('APP')).toBeNull()
+    fireEvent.click(screen.getByText('فتح البرنامج'))
+    await waitFor(() => expect(screen.getByText('APP')).toBeTruthy())
+  })
+
   it('تعرض نافذة كلمة السر الاستثنائية وتتصل بـsubmitPassword', async () => {
     const { bridge } = installBridge(
       { phase: 'needs-password', lockedKind: 'sqlite-encrypted', sourceName: 'shop.db', step: 'قاعدة مشفّرة' },

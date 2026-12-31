@@ -10,7 +10,12 @@ import { createReadStream, existsSync, readFileSync, readdirSync, statSync } fro
 import { join } from 'path'
 import { createGunzip } from 'zlib'
 import mysql from 'mysql2/promise'
-import type { ProductTableMapping, SourceColumn, SourceTable } from '../../common/utils/legacyProductMap'
+import {
+  aggregateStockIntoRows,
+  type ProductTableMapping,
+  type SourceColumn,
+  type SourceTable,
+} from '../../common/utils/legacyProductMap'
 import type { MysqlCandidate } from './detect'
 import { findMysqlBin, legacyScriptsDir, runPowerShellFile } from './shell'
 
@@ -254,16 +259,20 @@ export async function readSourceTables(cfg: MysqlTargetIdentity, schema: string)
     connectTimeout: 15000,
   })
   try {
-    const [rows] = await conn.query(
-      'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS d FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION',
+    const [rowsRaw] = await conn.query(
+      'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS d, COLUMN_KEY AS k FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION',
       [schema]
     )
     const map = new Map<string, SourceColumn[]>()
-    const list = rows as Array<{ t: string; c: string; d: string }>
+    const list = rowsRaw as Array<{ t: string; c: string; d: string; k?: string }>
     for (const row of list) {
       const name = String(row.t)
       if (!map.has(name)) map.set(name, [])
-      map.get(name)!.push({ name: String(row.c), dataType: String(row.d || '') })
+      map.get(name)!.push({
+        name: String(row.c),
+        dataType: String(row.d || ''),
+        primaryKey: String(row.k || '').toUpperCase() === 'PRI',
+      })
     }
     return Array.from(map.entries()).map(([name, columns]) => ({ name, columns }))
   } finally {
@@ -306,19 +315,12 @@ export async function fetchMappedProductRows(
     if (fields.oldPrice) add('old_price', cast(`t.${quoteId(fields.oldPrice)}`))
     if (fields.stock) {
       add('stock', cast(`t.${quoteId(fields.stock)}`))
-    } else if (mapping.stockJoin && mapping.idColumn) {
-      const s = `s`
-      const joinTable = `${quoteId(schema)}.${quoteId(mapping.stockJoin.table)}`
-      const sub = `(SELECT SUM(${cast(`${s}.${quoteId(mapping.stockJoin.quantity)}`)}) FROM ${joinTable} ${s} WHERE ${s}.${quoteId(mapping.stockJoin.productId)} = t.${quoteId(mapping.idColumn)})`
-      add('stock', cast(sub))
+    }
+    if (mapping.idColumn) {
+      add('__link', cast(`t.${quoteId(mapping.idColumn)}`))
     }
     if (fields.minQuantity) {
       add('min_quantity', cast(`t.${quoteId(fields.minQuantity)}`))
-    } else if (mapping.stockJoin?.minQuantity && mapping.idColumn) {
-      const s = `s`
-      const joinTable = `${quoteId(schema)}.${quoteId(mapping.stockJoin.table)}`
-      const sub = `(SELECT MAX(${cast(`${s}.${quoteId(mapping.stockJoin.minQuantity)}`)}) FROM ${joinTable} ${s} WHERE ${s}.${quoteId(mapping.stockJoin.productId)} = t.${quoteId(mapping.idColumn)})`
-      add('min_quantity', cast(sub))
     }
     if (mapping.categoryJoin && fields.categoryId) {
       const c = `c`
@@ -331,8 +333,21 @@ export async function fetchMappedProductRows(
     if (fields.createdAt) add('created_at', cast(`t.${quoteId(fields.createdAt)}`))
 
     const sql = `SELECT ${selects.join(', ')} FROM ${from} t`
-    const [rows] = await conn.query(sql)
-    return rows as Array<Record<string, unknown>>
+    const [rowsRaw] = await conn.query(sql)
+    const rows = rowsRaw as Array<Record<string, unknown>>
+
+    if (mapping.stockJoin) {
+      const join = mapping.stockJoin
+      const stockTable = `${quoteId(schema)}.${quoteId(join.table)}`
+      const stockSelects = [
+        `${cast(quoteId(join.productId))} AS __link`,
+        `${cast(quoteId(join.quantity))} AS __qty`,
+      ]
+      if (join.minQuantity) stockSelects.push(`${cast(quoteId(join.minQuantity))} AS __min`)
+      const [stockRaw] = await conn.query(`SELECT ${stockSelects.join(', ')} FROM ${stockTable}`)
+      aggregateStockIntoRows(rows, stockRaw as Array<Record<string, unknown>>, mapping)
+    }
+    return rows
   } finally {
     await conn.end()
   }

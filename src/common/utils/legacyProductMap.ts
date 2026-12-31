@@ -11,6 +11,8 @@ export type VexnarProductType = 'simple' | 'weighted'
 export interface SourceColumn {
   name: string
   dataType?: string
+  /** عمود المفتاح الأساسي كما تعيده قاعدة البيانات (إن توفر) */
+  primaryKey?: boolean
 }
 
 export interface SourceTable {
@@ -51,9 +53,12 @@ export interface ProductFields {
 
 export interface StockJoin {
   table: string
+  /** عمود الربط في جدول المخزون (معرّف المنتج أو الباركود حسب linkField) */
   productId: string
   quantity: string
   minQuantity?: string
+  /** أي عمود في جدول المنتجات يُطابق productId (افتراضيًا مفتاح المنتج) */
+  linkField?: 'id' | 'barcode' | 'internalCode'
 }
 
 export interface CategoryJoin {
@@ -288,47 +293,69 @@ const FIELD_SYNONYMS: Record<ColumnField, string[]> = {
   name: [
     'designation', 'libelle', 'nom_produit', 'nom_article', 'nom', 'name', 'product_name', 'item_name', 'article_name',
     'intitule', 'title', 'label', 'description', 'desc', 'produit', 'article', 'designation_article',
-    'اسم', 'الاسم', 'اسم_المنتج', 'المنتج', 'التسمية', 'البيان', 'الصنف', 'صنف',
+    'designation_produit', 'libelle_produit', 'libelle_article', 'nomproduit', 'nomarticle', 'design', 'lib',
+    'product', 'item', 'اسم', 'الاسم', 'اسم_المنتج', 'المنتج', 'التسمية', 'البيان', 'الصنف', 'صنف',
+    'اسم_الصنف', 'اسم_المادة', 'المادة',
   ],
   salePrice: [
     'prix_vente', 'prix_vente_ht', 'prix_vente_ttc', 'prixvente', 'sale_price', 'selling_price', 'price', 'prix',
     'prix_detail', 'prix_detaille', 'prix_unitaire', 'pu', 'pv', 'p_vente', 'tarif', 'prix_public', 'retail_price',
-    'سعر_البيع', 'سعر البيع', 'الثمن', 'السعر', 'سعر', 'سعر_الوحدة',
+    'prix_ventes', 'prix_vente_unitaire', 'prixventeunitaire', 'prix_vente_detail', 'prix_vente_gros', 'pv_ht', 'pv_ttc',
+    'pv_unitaire', 'prix_unitaire_vente', 'prix_de_vente', 'prix_vente_public',
+    'سعر_البيع', 'سعر البيع', 'الثمن', 'السعر', 'سعر', 'سعر_الوحدة', 'ثمن_البيع', 'سعر_البيع_للعموم', 'سعر_المبيع',
   ],
   purchasePrice: [
     'prix_achat', 'prix_achat_ht', 'prix_achat_ttc', 'prixachat', 'purchase_price', 'cost_price', 'cost', 'prix_cout',
     'cout_achat', 'prix_revient', 'revient', 'pa_ht', 'p_achat', 'prix_gros', 'achat', 'buy_price',
-    'سعر_الشراء', 'سعر الشراء', 'ثمن_الشراء', 'ثمن الشراء', 'التكلفة', 'تكلفة',
+    'prix_achats', 'prix_achat_unitaire', 'prixachatunitaire', 'pa_ttc', 'pa_unitaire', 'prix_unitaire_achat', 'prix_de_achat',
+    'prix_de_revient', 'cout_revient', 'cout_unitaire',
+    'سعر_الشراء', 'سعر الشراء', 'ثمن_الشراء', 'ثمن الشراء', 'التكلفة', 'تكلفة', 'سعر_التكلفة', 'ثمن_التكلفة',
   ],
   barcode: [
     'code_barre', 'codebarre', 'code_a_barre', 'code_barres', 'barcode', 'barcodes', 'ean', 'ean13', 'ean_13',
     'code_ean', 'c_barre', 'ref_barcode', 'sku', 'code', 'reference', 'ref',
-    'الباركود', 'باركود', 'الرمز_الشريطي', 'رمز_شريطي', 'الكود',
+    'codebar', 'code_bar', 'bar_code', 'code_a_barres', 'code_abarre', 'cb', 'cbar', 'barcode_produit', 'code_barre_produit',
+    'الباركود', 'باركود', 'الرمز_الشريطي', 'رمز_شريطي', 'الكود', 'رمز_الباركود', 'البار_كود',
   ],
   internalCode: [
-    'code_interne', 'internal_code', 'code_produit', 'code_article', 'code_item', 'reference_interne', 'ref',
-    'reference', 'sku', 'code', 'legacy_code', 'code_legacy', 'ancien_code', 'code_ancien',
-    'الكود_الداخلي', 'المرجع', 'رمز_المنتج', 'رمز_الصنف', 'الرمز_القديم',
+    'code_interne', 'internal_code', 'code_produit', 'code_article', 'code_item', 'reference_interne', 'ref', 'reference',
+    'sku', 'code', 'legacy_code', 'code_legacy', 'ancien_code', 'code_ancien', 'codeproduit', 'codearticle',
+    'ref_produit', 'ref_article', 'reference_produit', 'reference_article', 'code_prod', 'code_art',
+    'الكود_الداخلي', 'المرجع', 'رمز_المنتج', 'رمز_الصنف', 'الرمز_القديم', 'رمز_المادة',
   ],
   stock: [
     'stock', 'quantite', 'qte', 'quantite_stock', 'qte_stock', 'stock_actuel', 'stock_reel', 'stock_disponible',
     'qty', 'quantity', 'disponible', 'solde_stock', 'nb_stock', 'quantite_actuelle', 'qte_actuelle',
+    'qtestock', 'quantitestock', 'quantitedisponible', 'stockdispo', 'stockreste', 'stockactuel', 'stocks',
+    'stock_actuelle', 'stock_reelle', 'stock_dispo', 'stock_disponible', 'stock_en_stock', 'stock_restant', 'stock_final',
+    'stock_theorique', 'stock_initial', 'stock_courant', 'stock_act', 'stock_qty', 'stock_quantity', 'stock_value',
+    'quantite_disponible', 'quantite_dispo', 'quantite_reelle', 'quantite_restante', 'quantite_reste', 'quantite_finale',
+    'quantite_theorique', 'quantite_stock_actuelle', 'quantite_stock_disponible', 'quantite_en_stock', 'quantite_actuelle_stock',
+    'qte_disponible', 'qte_dispo', 'qte_reelle', 'qte_restante', 'qte_reste', 'qte_finale', 'qte_theorique', 'qte_en_stock',
+    'qte_stock_actuelle', 'qte_stock_disponible', 'qty_stock', 'quantity_stock', 'quantity_on_hand', 'on_hand', 'onhand',
+    'dispo', 'disponibilite', 'disponible_stock', 'en_stock', 'enstock', 'reste', 'reste_stock', 'solde', 'nbr_stock',
     'الكمية', 'الكمية_المتوفرة', 'المخزون', 'الرصيد', 'رصيد_المخزون',
+    'كمية', 'كمية_المخزون', 'كمية_متوفرة', 'كمية_متاحة', 'الكمية_الحالية', 'الكمية_المتبقية', 'المخزون_الحالي',
+    'المخزون_المتوفر', 'الرصيد_الحالي', 'المتبقي', 'المتوفر', 'رصيد', 'مخزون',
   ],
-  unit: ['unite', 'unit', 'unite_mesure', 'unite_de_mesure', 'u_mesure', 'conditionnement', 'packaging', 'الوحدة', 'وحدة_القياس'],
-  categoryText: ['categorie', 'category', 'categorie_nom', 'category_name', 'famille', 'rayon', 'groupe', 'type_produit', 'الفئة', 'فئة', 'القسم', 'العائلة'],
-  categoryId: ['categorie_id', 'category_id', 'id_categorie', 'id_category', 'famille_id', 'id_famille', 'rayon_id', 'groupe_id', 'id_groupe'],
+  unit: ['unite', 'unit', 'unite_mesure', 'unite_de_mesure', 'u_mesure', 'conditionnement', 'packaging', 'unites', 'unite_vente', 'type_unite', 'الوحدة', 'وحدة_القياس', 'وحدة', 'الوحده'],
+  categoryText: ['categorie', 'category', 'categorie_nom', 'category_name', 'famille', 'rayon', 'groupe', 'type_produit', 'الفئة', 'فئة', 'القسم', 'العائلة', 'التصنيف', 'صنف_المنتج'],
+  categoryId: ['categorie_id', 'category_id', 'id_categorie', 'id_category', 'famille_id', 'id_famille', 'rayon_id', 'groupe_id', 'id_groupe', 'categorieid', 'categoryid', 'idcategorie', 'idcategory', 'id_famille', 'familleid'],
   expiry: [
     'date_expiration', 'date_peremption', 'expiration', 'peremption', 'expiry_date', 'expiry', 'expire_at', 'dlc',
-    'date_limite', 'date_fin', 'تاريخ_الانتهاء', 'تاريخ_الصلاحية', 'الصلاحية',
+    'date_limite', 'date_fin', 'date_exp', 'dateperemption', 'dateexpiration', 'peremption_date',
+    'تاريخ_الانتهاء', 'تاريخ_الصلاحية', 'الصلاحية', 'تاريخ_انتهاء_الصلاحية',
   ],
   minQuantity: [
     'min_quantity', 'quantite_min', 'qte_min', 'seuil_alerte', 'seuil', 'stock_min', 'stock_alerte', 'stock_minimum',
     'minimum', 'min', 'alerte_stock', 'alert_threshold', 'threshold', 'reorder_level', 'stock_level',
-    'حد_التنبيه', 'الحد_الأدنى', 'الحد_الادنى',
+    'min_stock', 'stock_mini', 'stockmin', 'stockmini', 'quantite_minimum', 'quantite_minimale', 'qte_minimum', 'qte_mini',
+    'qtemin', 'quantitemin', 'quantiteminimum', 'quantiteminimale', 'seuil_stock', 'seuil_alerte_stock', 'stock_seuil',
+    'alerte', 'niveau_alerte', 'reorder_point', 'point_commande', 'quantite_alerte', 'qte_alerte',
+    'حد_التنبيه', 'الحد_الأدنى', 'الحد_الادنى', 'كمية_الحد_الأدنى', 'الحد_الأدنى_للمخزون',
   ],
   oldPrice: ['old_price', 'prix_ancien', 'ancien_prix', 'prix_precedent', 'السعر_القديم', 'السعر_السابق'],
-  createdAt: ['created_at', 'date_creation', 'date_ajout', 'date_entree', 'تاريخ_الإضافة'],
+  createdAt: ['created_at', 'date_creation', 'date_ajout', 'date_entree', 'تاريخ_الإضافة', 'تاريخ_الإدخال'],
 }
 
 export const TABLE_NAME_HINTS: Array<{ re: RegExp; score: number }> = [
@@ -352,16 +379,39 @@ function scoreColumnMatch(columnNorm: string, synonym: string): number {
   return 0
 }
 
+function baseDataType(dataType?: string): string {
+  // SQLite يعلن النوع مع الطول مثل DECIMAL(10,2) أو VARCHAR(200)
+  return String(dataType || '')
+    .toLowerCase()
+    .replace(/\(.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function isTextDataType(t: string): boolean {
+  return TEXT_TYPES.has(t) || t.includes('char') || t.includes('text') || t.includes('clob')
+}
+
 function columnTypeAllowed(field: ColumnField, dataType?: string): boolean {
-  const t = String(dataType || '').toLowerCase()
+  const t = baseDataType(dataType)
   if (!t) return true
   if (field === 'name' || field === 'categoryText' || field === 'unit') {
-    return TEXT_TYPES.has(t) || t.includes('char') || t.includes('text')
+    return isTextDataType(t)
   }
   if (field === 'barcode' || field === 'internalCode') {
-    return TEXT_TYPES.has(t) || t.includes('char') || t.includes('text') || NUMBER_TYPES.has(t)
+    return isTextDataType(t) || NUMBER_TYPES.has(t) || t.includes('int') || t.includes('dec') || t.includes('num')
   }
-  return NUMBER_TYPES.has(t)
+  // بعض البرامج القديمة تخزن الأسعار والكميات في أعمدة نصية رقمية
+  return (
+    NUMBER_TYPES.has(t) ||
+    t.includes('int') ||
+    t.includes('dec') ||
+    t.includes('num') ||
+    t.includes('real') ||
+    t.includes('double') ||
+    t.includes('float') ||
+    isTextDataType(t)
+  )
 }
 
 function isIdLike(name: string): boolean {
@@ -370,7 +420,15 @@ function isIdLike(name: string): boolean {
 }
 
 /** أعمدة حدّ التنبيه/الحد الأدنى لا تصلح ككمية مخزون حتى لو احتوت كلمة quantity/stock. */
-const MIN_QTY_TOKENS = new Set(['min', 'minimum', 'seuil', 'alerte', 'alert', 'threshold', 'reorder'])
+const MIN_QTY_TOKENS = new Set([
+  'min', 'mini', 'minimum', 'minimale', 'minimal', 'seuil', 'alerte', 'alert', 'threshold', 'reorder', 'reorderpoint',
+])
+const MIN_QTY_KEYS = new Set(FIELD_SYNONYMS.minQuantity.map((s) => normalizeKey(s)))
+
+function isMinQuantityKey(key: string): boolean {
+  if (MIN_QTY_KEYS.has(key)) return true
+  return key.split('_').some((token) => MIN_QTY_TOKENS.has(token))
+}
 
 function exactFieldForColumn(key: string): ColumnField | null {
   for (const field of Object.keys(FIELD_SYNONYMS) as ColumnField[]) {
@@ -392,7 +450,7 @@ function bestColumnForField(
     if (!columnTypeAllowed(field, col.dataType)) continue
     const key = normalizeKey(col.name)
     if (field !== 'categoryId' && isIdLike(col.name)) continue
-    if (field === 'stock' && key.split('_').some((token) => MIN_QTY_TOKENS.has(token))) continue
+    if (field === 'stock' && isMinQuantityKey(key)) continue
     let score = 0
     for (const syn of FIELD_SYNONYMS[field]) {
       score = Math.max(score, scoreColumnMatch(key, syn))
@@ -436,33 +494,167 @@ function mapFields(columns: SourceColumn[]): { fields: ProductFields; used: Set<
   return { fields, used, fieldScores }
 }
 
-const STOCK_TABLE_NAME = /(stock|stocks|inventaire|inventory|etat_stock|stock_produit|stock_produits|مخزون)/i
-const STOCK_LINK_COLUMNS = ['product_id', 'produit_id', 'id_produit', 'id_product', 'article_id', 'id_article', 'produit', 'product', 'produit_ref', 'article_ref']
+const STOCK_TABLE_NAME = /(stock|stocks|inventaire|inventory|etat_stock|stock_produit|stock_produits|quantite|quantites|dispo|disponible|solde|مخزون|رصيد|كمية)/i
+const STOCK_TABLE_EXCLUDE = /(mouvement|mouvements|movement|movements|mvt|historique|history|journal|log|audit|ligne|lignes|detail|details|vente|ventes|sale|sales|achat|achats|purchase|purchases|commande|commandes|order|orders|facture|factures|invoice|invoices|retour|retours|return|returns|transfert|transferts|perte|pertes|casse|inventaire_ligne|inventaire_comptage|comptage|inventaire_details)/i
+const STOCK_ID_LINK_COLUMNS = [
+  'product_id', 'produit_id', 'id_produit', 'id_product', 'productid', 'produitid', 'idproduit', 'idproduct',
+  'article_id', 'id_article', 'articleid', 'idarticle', 'item_id', 'id_item', 'itemid', 'iditem',
+  'produit', 'product', 'article', 'item', 'produit_ref', 'product_ref', 'article_ref', 'ref_produit', 'ref_article',
+  'code_produit', 'code_product', 'code_article', 'codeproduit', 'codeproduct', 'codearticle',
+]
+const STOCK_BARCODE_LINK_COLUMNS = [
+  'barcode', 'code_barre', 'codebarre', 'code_barres', 'codebar', 'code_bar', 'bar_code', 'ean', 'ean13', 'ean_13',
+  'code_ean', 'cb', 'cbar', 'barcode_produit', 'code_barre_produit',
+]
+const STOCK_INTERNAL_LINK_COLUMNS = [
+  'internal_code', 'code_interne', 'reference', 'reference_produit', 'ref_produit', 'ref', 'sku', 'code', 'code_article',
+  'code_produit', 'legacy_code', 'ancien_code',
+]
+const STOCK_MIN_ALIASES = [
+  'min_quantity', 'quantite_min', 'qte_min', 'seuil', 'seuil_alerte', 'seuil_stock', 'stock_min', 'stock_alerte',
+  'stock_minimum', 'stock_mini', 'minimum', 'min', 'min_stock', 'alerte_stock', 'quantite_minimum',
+]
 const CATEGORY_TABLE_NAME = /(categorie|categories|category|famille|familles|rayon|rayons|groupe|groupes|categorie_produit|categories_produits|فئة|فئات|قسم|اقسام|أقسام|عائلة)/i
 const CATEGORY_ID_COLUMNS = ['id', 'id_categorie', 'id_category', 'categorie_id', 'category_id', 'code', 'id_famille', 'famille_id']
 const CATEGORY_NAME_COLUMNS = ['nom', 'name', 'libelle', 'designation', 'titre', 'title', 'categorie', 'category', 'famille', 'اسم', 'الاسم', 'الفئة', 'القسم']
 
-function findStockJoin(productTable: SourceTable, allTables: SourceTable[], productPk: string | undefined): StockJoin | undefined {
-  const link = productPk || 'id'
+const PRODUCT_ID_CANDIDATES = [
+  'id', 'id_produit', 'id_product', 'id_article', 'id_item', 'produit_id', 'product_id', 'article_id', 'item_id',
+  'code_produit', 'code_product', 'code_article', 'code_item', 'ref_produit', 'ref_article', 'reference',
+  'ref', 'code', 'sku',
+]
+const NON_PRODUCT_ID_TOKENS = new Set([
+  'categorie', 'category', 'cat', 'fournisseur', 'supplier', 'client', 'customer', 'user', 'utilisateur', 'depot',
+  'magasin', 'store', 'tva', 'taxe', 'tax', 'vente', 'sale', 'achat', 'purchase', 'commande', 'order', 'facture',
+  'invoice', 'ligne', 'line', 'stock', 'mouvement', 'movement', 'unite', 'unit', 'famille', 'rayon', 'groupe',
+])
+
+/** يحدد عمود معرّف المنتج: المفتاح الأساسي الفعلي ثم الأسماء الشائعة */
+export function findProductIdColumn(table: SourceTable): string | undefined {
+  const primary = table.columns.find((c) => c.primaryKey)
+  if (primary) return primary.name
+  const byKey = new Map(table.columns.map((c) => [normalizeKey(c.name), c.name]))
+  for (const candidate of PRODUCT_ID_CANDIDATES) {
+    const found = byKey.get(candidate)
+    if (found) return found
+  }
+  for (const col of table.columns) {
+    const k = normalizeKey(col.name)
+    const tokens = k.split('_').filter(Boolean)
+    if (!tokens.length || tokens.some((t) => NON_PRODUCT_ID_TOKENS.has(t))) continue
+    if ((k.startsWith('id_') || k.endsWith('_id') || k.endsWith('id')) && tokens.some((t) => /^(produit|product|article|item|art|prod)$/.test(t))) {
+      return col.name
+    }
+  }
+  return undefined
+}
+
+function findStockQuantityColumn(columns: SourceColumn[]): string | undefined {
+  let best: { name: string; score: number } | null = null
+  for (const col of columns) {
+    if (!columnTypeAllowed('stock', col.dataType)) continue
+    const key = normalizeKey(col.name)
+    if (!key || isIdLike(col.name) || isMinQuantityKey(key)) continue
+    let score = 0
+    for (const syn of FIELD_SYNONYMS.stock) score = Math.max(score, scoreColumnMatch(key, syn))
+    if (score <= 0) continue
+    if (!best || score > best.score) best = { name: col.name, score }
+  }
+  return best?.name
+}
+
+function findLinkColumn(
+  stockColumns: SourceColumn[],
+  candidates: string[],
+  preferredProductKey?: string
+): string | undefined {
+  const candidateSet = new Set(candidates.map(normalizeKey))
+  let best: { name: string; score: number } | null = null
+  for (const col of stockColumns) {
+    const key = normalizeKey(col.name)
+    if (key === 'id') continue // غالبًا مفتاح جدول المخزون نفسه وليس معرّف المنتج
+    let score = 0
+    if (candidateSet.has(key)) score = 3
+    else if (key.startsWith('id_') && candidateSet.has(key.slice(3))) score = 2
+    else if (key.endsWith('_id') && candidateSet.has(key.slice(0, -3))) score = 2
+    else if (preferredProductKey && key === preferredProductKey) score = 4
+    if (score <= 0) continue
+    // فضّل الأعمدة التي تحمل كلمة produit/product/article/item
+    if (/(produit|product|article|item)/.test(key)) score += 2
+    if (key.includes('barcode') || key.includes('barre') || key === 'ean' || key === 'cb') score -= 1
+    if (!best || score > best.score) best = { name: col.name, score }
+  }
+  return best?.name
+}
+
+function findStockJoin(
+  productTable: SourceTable,
+  allTables: SourceTable[],
+  productPk: string | undefined,
+  productFields: ProductFields
+): StockJoin | undefined {
   let best: { join: StockJoin; score: number } | null = null
   for (const table of allTables) {
     if (table.name === productTable.name) continue
     if (!STOCK_TABLE_NAME.test(table.name)) continue
+    if (STOCK_TABLE_EXCLUDE.test(table.name)) continue
     const cols = table.columns
-    const productIdCol = cols.find((c) => STOCK_LINK_COLUMNS.includes(normalizeKey(c.name)))?.name
-    if (!productIdCol) continue
-    const qtyCol = cols.find((c) => {
-      const k = normalizeKey(c.name)
-      return ['quantity', 'quantite', 'qte', 'stock', 'quantite_stock', 'qte_stock', 'stock_actuel', 'disponible', 'qty', 'quantite_actuelle', 'الكمية', 'المخزون'].includes(k)
-    })?.name
+    const qtyCol = findStockQuantityColumn(cols)
     if (!qtyCol) continue
+
+    // 1) الربط بمعرّف المنتج (المفتاح الأساسي الفعلي أو عمود id المنتج)
+    let linkField: StockJoin['linkField'] = 'id'
+    let productIdCol: string | undefined
+    if (productPk) {
+      const pkKey = normalizeKey(productPk)
+      const idLikePk = pkKey === 'id' || pkKey.startsWith('id_') || pkKey.endsWith('_id')
+      if (idLikePk) {
+        productIdCol = findLinkColumn(cols, STOCK_ID_LINK_COLUMNS, pkKey)
+      } else {
+        // مفتاح المنتج رمز نصي (code_produit/ref_article...): نطالب بنفس الاسم في جدول المخزون
+        // حتى لا نربطه خطأً بمعرّف رقمي يخص جدول منتجات آخر
+        productIdCol = cols.find(
+          (c) => c.name !== qtyCol && normalizeKey(c.name) === pkKey && columnTypeAllowed('barcode', c.dataType)
+        )?.name
+      }
+    }
+    let linkScore = productIdCol ? 10 : 0
+
+    // 2) الربط بالباركود أو الكود الداخلي عندما لا يوجد ربط بالمعرّف
+    if (!productIdCol && productFields.barcode) {
+      const barcodeCol = findLinkColumn(cols, STOCK_BARCODE_LINK_COLUMNS, normalizeKey(productFields.barcode))
+      if (barcodeCol) {
+        productIdCol = barcodeCol
+        linkField = 'barcode'
+        linkScore = 7
+      }
+    }
+    if (!productIdCol && productFields.internalCode) {
+      const internalCol = findLinkColumn(cols, STOCK_INTERNAL_LINK_COLUMNS, normalizeKey(productFields.internalCode))
+      if (internalCol) {
+        productIdCol = internalCol
+        linkField = 'internalCode'
+        linkScore = 5
+      }
+    }
+    if (!productIdCol) continue
+
+    // لا تستخدم نفس عمود الكمية كعمود ربط
+    if (productIdCol === qtyCol) continue
     const minCol = cols.find((c) => {
+      if (c.name === productIdCol || c.name === qtyCol) return false
       const k = normalizeKey(c.name)
-      return ['min_quantity', 'quantite_min', 'qte_min', 'seuil', 'seuil_alerte', 'stock_min', 'stock_alerte', 'minimum', 'min'].includes(k)
+      return STOCK_MIN_ALIASES.includes(k) || isMinQuantityKey(k)
     })?.name
-    const score = 20 + (normalizeKey(productIdCol).includes('id') ? 5 : 0)
+
+    const nameScore = /(stock|inventaire|inventory|مخزون)/i.test(table.name) ? 6 : 3
+    const qtyScore = /^(quantity|quantite|qte|qty|stock|stock_actuel|stock_reel|stock_disponible)$/.test(normalizeKey(qtyCol)) ? 4 : 2
+    const score = 20 + nameScore + linkScore + qtyScore + (minCol ? 1 : 0)
     if (!best || score > best.score) {
-      best = { score, join: { table: table.name, productId: productIdCol, quantity: qtyCol, minQuantity: minCol } }
+      best = {
+        score,
+        join: { table: table.name, productId: productIdCol, quantity: qtyCol, minQuantity: minCol, linkField },
+      }
     }
   }
   return best?.join
@@ -525,11 +717,11 @@ export function detectProductTable(table: SourceTable, allTables: SourceTable[] 
     }
   }
 
-  const idColumn = table.columns.find((c) => normalizeKey(c.name) === 'id')?.name
-  const stockJoin = !fields.stock && idColumn ? findStockJoin(table, allTables, idColumn) : undefined
+  const idColumn = findProductIdColumn(table)
+  const stockJoin = findStockJoin(table, allTables, idColumn, fields)
   if (stockJoin) {
     matchedFields.push('stockJoin')
-    score += 14
+    score += fields.stock ? 8 : 14
   }
   const categoryJoin = findCategoryJoin(fields, allTables)
   if (categoryJoin) {
@@ -556,6 +748,72 @@ export function rankProductTables(tables: SourceTable[]): ProductTableMapping[] 
     if (mapping) out.push(mapping)
   }
   return out.sort((a, b) => b.score - a.score)
+}
+
+function normalizeJoinKey(value: unknown): string {
+  const s = textValue(value).trim()
+  if (!s) return ''
+  if (/^-?\d+\.0+$/.test(s)) return s.replace(/\.0+$/, '')
+  return toLatinDigits(s).replace(/\s+/g, '')
+}
+
+/**
+ * يجمّع كميات جدول المخزون المنفصل (صفوف فيها __link و__qty و__min) ويلحقها
+ * بصفوف المنتجات كحقل stock. إن وُجد عمود stock في جدول المنتجات وكانت قيمه
+ * كلها صفر/فارغة بينما جدول المخزون يحمل كميات موجبة، يُعتمد جدول المخزون.
+ */
+export function aggregateStockIntoRows(
+  rows: Array<Record<string, unknown>>,
+  stockRows: Array<Record<string, unknown>>,
+  mapping: ProductTableMapping
+): void {
+  if (!mapping.stockJoin) return
+  const sums = new Map<string, number>()
+  const mins = new Map<string, number>()
+  for (const s of stockRows) {
+    const key = normalizeJoinKey(s.__link)
+    if (!key) continue
+    const q = parseLegacyNumber(s.__qty)
+    if (q !== null) sums.set(key, roundTo((sums.get(key) ?? 0) + q, 3))
+    const m = parseLegacyNumber(s.__min)
+    if (m !== null && m > 0 && m > (mins.get(key) ?? 0)) mins.set(key, roundTo(m, 3))
+  }
+
+  const linkField = mapping.stockJoin.linkField ?? 'id'
+  const keyForRow = (r: Record<string, unknown>): string => {
+    if (linkField === 'id') return normalizeJoinKey(r.__link)
+    if (linkField === 'barcode') return normalizeJoinKey(r.barcode)
+    return normalizeJoinKey(r.internal_code)
+  }
+  const directPositive = rows.some((r) => {
+    const n = parseLegacyNumber(r.stock)
+    return n !== null && n > 0
+  })
+  let joinPositive = false
+  for (const v of sums.values()) {
+    if (v > 0) {
+      joinPositive = true
+      break
+    }
+  }
+
+  for (const r of rows) {
+    const key = keyForRow(r)
+    const has = key !== '' && sums.has(key)
+    const direct = parseLegacyNumber(r.stock)
+    if (mapping.fields.stock) {
+      if ((!directPositive && joinPositive && has) || (direct === null && has)) {
+        r.stock = String(sums.get(key))
+      }
+    } else if (has) {
+      r.stock = String(sums.get(key))
+    }
+    if (!mapping.fields.minQuantity && has) {
+      const m = mins.get(key)
+      if (m !== undefined && m > 0) r.min_quantity = String(m)
+    }
+    delete r.__link
+  }
 }
 
 // ── رأس Excel / CSV ───────────────────────────────────────────
@@ -627,6 +885,142 @@ export function rowsFromHeaderMap(
     if (hasValue) rows.push(row)
   }
   return rows
+}
+
+// ── استكمال كميات المخزون للمنتجات الموجودة ────────────────────
+
+export interface ExistingProductStockRow {
+  id: number
+  name: string
+  barcode?: string | null
+  internal_code?: string | null
+  quantity: number | string
+}
+
+export interface StockRefillUpdate {
+  productId: number
+  name: string
+  quantity: number
+  matchedBy: 'barcode' | 'internalCode' | 'name'
+}
+
+export interface StockRefillPlan {
+  updates: StockRefillUpdate[]
+  /** منتجات مطابقة لديها مخزون مسبق (> 0) فلا تُمسّ */
+  alreadyHadStock: number
+  /** صفوف مصدر لم تُطابق أي منتج أو كانت مطابقتها ملتبسة */
+  unmatched: number
+  /** منتجات طابقت لكن كمية المصدر صفر */
+  zeroTarget: number
+  stockUnitsAdded: number
+}
+
+function normalizeNameKey(value: unknown): string {
+  return toLatinDigits(textValue(value)).replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+function normalizeCodeKey(value: unknown): string {
+  return toLatinDigits(textValue(value)).replace(/\s+/g, '').trim()
+}
+
+/**
+ * يخطط استكمال كميات المخزون الناقصة فقط: المنتجات الموجودة في Vexnar التي
+ * كميتها صفر وتطابق منتجًا في المصدر (بالباركود ثم الكود الداخلي ثم الاسم)
+ * تأخذ كمية المصدر. أي منتج له مخزون > 0 لا يُعدَّل أبدًا، والمطابقة الملتبسة
+ * (أكثر من منتج بنفس الاسم/الرمز) تُترك دون تعديل.
+ */
+export function planStockRefill(
+  existing: ExistingProductStockRow[],
+  sourceProducts: NormalizedProduct[]
+): StockRefillPlan {
+  const byBarcode = new Map<string, ExistingProductStockRow[]>()
+  const byInternal = new Map<string, ExistingProductStockRow[]>()
+  const byName = new Map<string, ExistingProductStockRow[]>()
+  const push = (map: Map<string, ExistingProductStockRow[]>, key: string, row: ExistingProductStockRow) => {
+    if (!key) return
+    const list = map.get(key)
+    if (list) list.push(row)
+    else map.set(key, [row])
+  }
+  for (const row of existing) {
+    push(byBarcode, normalizeCodeKey(row.barcode), row)
+    push(byInternal, normalizeCodeKey(row.internal_code), row)
+    push(byName, normalizeNameKey(row.name), row)
+  }
+
+  const claimed = new Set<number>()
+  const updates: StockRefillUpdate[] = []
+  let alreadyHadStock = 0
+  let unmatched = 0
+  let zeroTarget = 0
+  let stockUnitsAdded = 0
+
+  for (const p of sourceProducts) {
+    let match: ExistingProductStockRow | undefined
+    let matchedBy: StockRefillUpdate['matchedBy'] = 'name'
+    const lookup = (map: Map<string, ExistingProductStockRow[]>, key: string): ExistingProductStockRow | null | undefined => {
+      const list = map.get(key)
+      if (!list || list.length === 0) return undefined
+      if (list.length > 1) return null // ملتبس
+      return list[0]
+    }
+
+    const barcodeKey = normalizeCodeKey(p.barcode)
+    if (barcodeKey) {
+      const hit = lookup(byBarcode, barcodeKey)
+      if (hit === null) {
+        unmatched++
+        continue
+      }
+      if (hit) {
+        match = hit
+        matchedBy = 'barcode'
+      }
+    }
+    if (!match && p.internalCode) {
+      const hit = lookup(byInternal, normalizeCodeKey(p.internalCode))
+      if (hit === null) {
+        unmatched++
+        continue
+      }
+      if (hit) {
+        match = hit
+        matchedBy = 'internalCode'
+      }
+    }
+    if (!match) {
+      const hit = lookup(byName, normalizeNameKey(p.name))
+      if (hit === null) {
+        unmatched++
+        continue
+      }
+      if (hit) {
+        match = hit
+        matchedBy = 'name'
+      }
+    }
+    if (!match) {
+      unmatched++
+      continue
+    }
+    if (claimed.has(match.id)) continue
+    claimed.add(match.id)
+
+    const current = Number(match.quantity) || 0
+    const target = roundTo(Math.max(0, p.quantity), 3)
+    if (current > 0) {
+      alreadyHadStock++
+      continue
+    }
+    if (!(target > 0)) {
+      zeroTarget++
+      continue
+    }
+    updates.push({ productId: match.id, name: match.name, quantity: target, matchedBy })
+    stockUnitsAdded = roundTo(stockUnitsAdded + target, 3)
+  }
+
+  return { updates, alreadyHadStock, unmatched, zeroTarget, stockUnitsAdded }
 }
 
 // ── التحويل النهائي إلى منتجات Vexnar ──────────────────────────

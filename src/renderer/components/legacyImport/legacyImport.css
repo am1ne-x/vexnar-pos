@@ -133,6 +133,39 @@
   margin-top: 2px;
 }
 
+.legacy-import-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.legacy-import-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f3f7fd;
+  border: 1px solid #e1eaf7;
+  font-size: 12.5px;
+  color: #43506a;
+}
+
+.legacy-import-stat b {
+  font-size: 20px;
+  font-weight: 800;
+  color: #111c30;
+}
+
+.legacy-import-stat--stock {
+  background: #eaf5ee;
+  border-color: #cfe8d8;
+}
+
+.legacy-import-stat--stock b {
+  color: #166534;
+}
+
 @media (max-width: 520px) {
   .legacy-import-card {
     padding: 22px 18px 18px;

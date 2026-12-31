@@ -3,18 +3,22 @@ import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import {
+  aggregateStockIntoRows,
   buildNormalizedProducts,
   detectProductTable,
   mapHeaderRow,
   parseLegacyDate,
   parseLegacyNumber,
+  planStockRefill,
   rankProductTables,
   rowsFromHeaderMap,
   toLatinDigits,
   unitConversion,
+  type NormalizedProduct,
+  type ProductTableMapping,
   type SourceTable,
 } from '../../src/common/utils/legacyProductMap'
-import { importProductsIntoVexnar } from '../../src/main/legacyImport/dbImport'
+import { importProductsIntoVexnar, refillStockInVexnar } from '../../src/main/legacyImport/dbImport'
 import { selectCandidates, shopKeywordScore, type DetectionReport } from '../../src/main/legacyImport/detect'
 import { parseCsvText, parseSpreadsheetFile } from '../../src/main/legacyImport/excelCsv'
 import { openSqliteSource, fetchSqliteRows, closeSqliteSource } from '../../src/main/legacyImport/sqliteSource'
@@ -118,6 +122,127 @@ describe('تمييز جدول المنتجات', () => {
     const mapped = detectProductTable(onlyMin[0], onlyMin)
     expect(mapped?.fields.stock).toBeUndefined()
     expect(mapped?.fields.minQuantity).toBe('stock_min')
+  })
+
+  it('يتعرف على جدول مخزون منفصل بمفتاح منتج غير id ويربطه بالمعرّف الصحيح', () => {
+    const shop: SourceTable[] = [
+      {
+        name: 'produits',
+        columns: [
+          { name: 'id_produit', dataType: 'int', primaryKey: true },
+          { name: 'designation', dataType: 'varchar(100)' },
+          { name: 'prix_vente', dataType: 'decimal(10,2)' },
+          { name: 'code_barre', dataType: 'varchar(30)' },
+        ],
+      },
+      {
+        name: 'stock_produits',
+        columns: [
+          { name: 'id_stock', dataType: 'int', primaryKey: true },
+          { name: 'id_produit', dataType: 'int' },
+          { name: 'quantite', dataType: 'decimal(12,3)' },
+        ],
+      },
+      {
+        name: 'mouvements_stock',
+        columns: [
+          { name: 'id', dataType: 'int', primaryKey: true },
+          { name: 'id_produit', dataType: 'int' },
+          { name: 'quantite', dataType: 'int' },
+        ],
+      },
+    ]
+    const mapping = detectProductTable(shop[0], shop)
+    expect(mapping).not.toBeNull()
+    expect(mapping?.idColumn).toBe('id_produit')
+    expect(mapping?.fields.salePrice).toBe('prix_vente')
+    expect(mapping?.stockJoin?.table).toBe('stock_produits')
+    expect(mapping?.stockJoin?.productId).toBe('id_produit')
+    expect(mapping?.stockJoin?.quantity).toBe('quantite')
+    expect(mapping?.stockJoin?.linkField).toBe('id')
+  })
+
+  it('يربط جدول المخزون بالباركود عندما لا يوجد معرّف منتج', () => {
+    const shop: SourceTable[] = [
+      {
+        name: 'produits',
+        columns: [
+          { name: 'designation', dataType: 'varchar' },
+          { name: 'prix_vente', dataType: 'decimal' },
+          { name: 'code_barre', dataType: 'varchar' },
+        ],
+      },
+      {
+        name: 'stock',
+        columns: [
+          { name: 'id', dataType: 'int', primaryKey: true },
+          { name: 'code_barre', dataType: 'varchar' },
+          { name: 'quantite', dataType: 'int' },
+        ],
+      },
+    ]
+    const mapping = detectProductTable(shop[0], shop)
+    expect(mapping?.stockJoin?.table).toBe('stock')
+    expect(mapping?.stockJoin?.productId).toBe('code_barre')
+    expect(mapping?.stockJoin?.linkField).toBe('barcode')
+  })
+
+  it('يقبل عمود كمية نصيًا ويقرأ النوع مع الطول (DECIMAL(10,2))', () => {
+    const shop: SourceTable[] = [
+      {
+        name: 'produits',
+        columns: [
+          { name: 'id', dataType: 'integer', primaryKey: true },
+          { name: 'nom', dataType: 'varchar(150)' },
+          { name: 'prix', dataType: 'decimal(10,2)' },
+          { name: 'stock', dataType: 'varchar(20)' },
+        ],
+      },
+    ]
+    const mapping = detectProductTable(shop[0], shop)
+    expect(mapping).not.toBeNull()
+    expect(mapping?.fields.salePrice).toBe('prix')
+    expect(mapping?.fields.stock).toBe('stock')
+  })
+
+  it('يجمع كميات جدول المخزون المنفصل ويعتمدها إذا كان عمود المنتج صفرًا', () => {
+    const mapping = {
+      table: 'produits',
+      idColumn: 'id',
+      fields: { name: 'nom', salePrice: 'prix', stock: 'stock', barcode: 'code_barre' },
+      stockJoin: { table: 'stock', productId: 'code_barre', quantity: 'quantite', linkField: 'barcode' as const },
+      score: 80,
+      matchedFields: [],
+    } satisfies ProductTableMapping
+    const rows = [
+      { name: 'A', barcode: '111', stock: '0' },
+      { name: 'B', barcode: '222', stock: '0' },
+    ]
+    aggregateStockIntoRows(
+      rows,
+      [
+        { __link: '111', __qty: '5' },
+        { __link: '111', __qty: '3' },
+        { __link: '222', __qty: '2' },
+      ],
+      mapping
+    )
+    expect(rows[0].stock).toBe('8')
+    expect(rows[1].stock).toBe('2')
+  })
+
+  it('لا يستبدل عمود كمية المنتج إذا كان يحمل قيمة موجبة', () => {
+    const mapping = {
+      table: 'produits',
+      idColumn: 'id',
+      fields: { name: 'nom', salePrice: 'prix', stock: 'stock' },
+      stockJoin: { table: 'stock', productId: 'produit_id', quantity: 'quantite' },
+      score: 80,
+      matchedFields: [],
+    } satisfies ProductTableMapping
+    const rows = [{ name: 'A', __link: 1, stock: '10' }]
+    aggregateStockIntoRows(rows, [{ __link: '1', __qty: '4' }], mapping)
+    expect(rows[0].stock).toBe('10')
   })
 
   it('يتعرف على أسماء عربية للأعمدة', () => {
@@ -312,17 +437,33 @@ function makeFakeDb() {
   let nextId = { categories: 1, products: 1, stock_batches: 1, stock_movements: 1 }
 
   const tableApi = (table: keyof typeof state) => {
-    const colFilters: Array<{ col: string; notNull?: boolean }> = []
+    const predicates: Array<(row: Record<string, unknown>) => boolean> = []
     const api: Record<string, unknown> = {}
     api.select = (..._cols: string[]) => {
-      const rows = state[table].filter((r) =>
-        colFilters.every((f) => (f.notNull ? r[f.col] !== null && r[f.col] !== undefined : true))
-      )
+      const rows = state[table].filter((r) => predicates.every((fn) => fn(r)))
       return Promise.resolve(rows.map((r) => ({ ...r })))
     }
     api.whereNotNull = (col: string) => {
-      colFilters.push({ col, notNull: true })
+      predicates.push((r) => r[col] !== null && r[col] !== undefined)
       return api
+    }
+    api.where = (criteria: Record<string, unknown>) => {
+      predicates.push((r) => Object.entries(criteria).every(([k, v]) => r[k] === v))
+      return api
+    }
+    api.whereIn = (col: string, values: unknown[]) => {
+      const set = new Set(values.map((v) => String(v)))
+      predicates.push((r) => set.has(String(r[col])))
+      return api
+    }
+    api.update = async (patch: Record<string, unknown>) => {
+      let count = 0
+      for (const row of state[table]) {
+        if (!predicates.every((fn) => fn(row))) continue
+        Object.assign(row, patch)
+        count++
+      }
+      return count
     }
     api.insert = async (data: Record<string, unknown> | Array<Record<string, unknown>>) => {
       const list = Array.isArray(data) ? data : [data]
@@ -403,6 +544,58 @@ describe('الإدخال في قاعدة Vexnar', () => {
   })
 })
 
+describe('استكمال كميات المخزون الناقصة', () => {
+  const source = buildNormalizedProducts([
+    { name: 'A', barcode: '111', sale_price: 10, stock: 8 },
+    { name: 'B', barcode: '222', sale_price: 10, stock: 9 },
+    { name: 'Same', sale_price: 10, stock: 7 },
+    { name: 'سكر', sale_price: 10, stock: 4 },
+    { name: 'غير موجود', sale_price: 10, stock: 3 },
+  ]).products
+
+  it('يخطط الاستكمال للمنتجات الصفرية فقط ويتجاهل المطابقة الملتبسة', () => {
+    const plan = planStockRefill(
+      [
+        { id: 1, name: 'A', barcode: '111', internal_code: null, quantity: 0 },
+        { id: 2, name: 'B', barcode: '222', internal_code: null, quantity: 5 },
+        { id: 3, name: 'Same', barcode: null, internal_code: null, quantity: 0 },
+        { id: 4, name: 'Same', barcode: null, internal_code: null, quantity: 0 },
+        { id: 5, name: 'سكر', barcode: null, internal_code: null, quantity: 0 },
+      ],
+      source as NormalizedProduct[]
+    )
+    expect(plan.updates.map((u) => ({ id: u.productId, q: u.quantity, by: u.matchedBy }))).toEqual([
+      { id: 1, q: 8, by: 'barcode' },
+      { id: 5, q: 4, by: 'name' },
+    ])
+    expect(plan.alreadyHadStock).toBe(1)
+    expect(plan.unmatched).toBe(2)
+    expect(plan.stockUnitsAdded).toBe(12)
+  })
+
+  it('يضيف الدفعات والحركات ويحدّث المنتج الصفري ويتحقق من الكمية', async () => {
+    const { db, state } = makeFakeDb()
+    state.products.push(
+      { id: 1, name: 'A', quantity: 0, purchase_price: 10 },
+      { id: 2, name: 'B', quantity: 5, purchase_price: 20 }
+    )
+    const res = await refillStockInVexnar(db as never, [
+      { productId: 1, name: 'A', quantity: 8, matchedBy: 'barcode' },
+      { productId: 2, name: 'B', quantity: 9, matchedBy: 'name' },
+    ])
+    expect(res.updated).toBe(1)
+    expect(res.skippedChanged).toBe(1)
+    expect(res.stockUnitsAdded).toBe(8)
+    expect(res.verification.ok).toBe(true)
+    expect(state.products[0].quantity).toBe(8)
+    expect(state.products[1].quantity).toBe(5)
+    expect(state.stock_batches.length).toBe(1)
+    expect(state.stock_batches[0].remaining_quantity).toBe(8)
+    expect(state.stock_movements.length).toBe(1)
+    expect(state.stock_movements[0].reference_type).toBe('legacy_stock_refill')
+  })
+})
+
 describe('قراءة Excel و SQLite', () => {
   it('يقرأ ملف xlsx ويستخرج المنتجات', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'vx-xlsx-'))
@@ -455,6 +648,52 @@ describe('قراءة Excel و SQLite', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('يفتح قاعدة SQLite ذات جدول مخزون منفصل ومفتاح id_produit ويجمع الكميات', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vx-sqlite-stock-'))
+    try {
+      const initSqlJs = (await import('sql.js')).default
+      const SQL = await initSqlJs({ locateFile: () => require.resolve('sql.js/dist/sql-wasm.wasm') })
+      const db = new SQL.Database()
+      db.run(
+        'CREATE TABLE produits (id_produit INTEGER PRIMARY KEY, designation TEXT, code_barre TEXT, prix_vente DECIMAL(10,2))'
+      )
+      db.run('CREATE TABLE stock (id INTEGER PRIMARY KEY, id_produit INTEGER, quantite INTEGER)')
+      db.run("INSERT INTO produits (id_produit, designation, code_barre, prix_vente) VALUES (1, 'زيت', '6131', 500)")
+      db.run("INSERT INTO produits (id_produit, designation, code_barre, prix_vente) VALUES (2, 'سكر', '6132', 120)")
+      db.run('INSERT INTO stock (id_produit, quantite) VALUES (1, 5)')
+      db.run('INSERT INTO stock (id_produit, quantite) VALUES (1, 3)')
+      db.run('INSERT INTO stock (id_produit, quantite) VALUES (2, 4)')
+      const bytes = db.export()
+      db.close()
+      const file = join(dir, 'shop.sqlite')
+      writeFileSync(file, Buffer.from(bytes))
+      const opened = await openSqliteSource(file)
+      expect(opened.ok).toBe(true)
+      const ranked = rankProductTables(opened.tables || [])
+      expect(ranked[0]?.table).toBe('produits')
+      expect(ranked[0]?.idColumn).toBe('id_produit')
+      expect(ranked[0]?.stockJoin?.table).toBe('stock')
+      const rows = fetchSqliteRows(opened.db!, ranked[0])
+      const norm = buildNormalizedProducts(rows)
+      expect(norm.products.length).toBe(2)
+      expect(norm.products[0].name).toBe('زيت')
+      expect(norm.products[0].quantity).toBe(8)
+      expect(norm.products[1].name).toBe('سكر')
+      expect(norm.products[1].quantity).toBe(4)
+      closeSqliteSource(opened.db)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('يتعرف على رأس كمية عربي مختصر في Excel/CSV', () => {
+    const map = mapHeaderRow(['اسم المنتج', 'سعر البيع', 'كمية المخزون'])
+    expect(map).not.toBeNull()
+    expect(map?.name).toBe(0)
+    expect(map?.salePrice).toBe(1)
+    expect(map?.stock).toBe(2)
   })
 })
 
