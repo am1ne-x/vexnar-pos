@@ -1,6 +1,6 @@
 {
   "name": "cosmetic-store",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Vexnar - نظام إدارة المحلات (نقاط بيع، مخزون، مشتريات، تقارير) - Desktop Windows (Electron + React + Express + MySQL)",
   "main": "out/main/index.js",
   "author": "Vexnar",

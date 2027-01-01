@@ -61,7 +61,7 @@ if ($versionInfo.ProductName -ne 'Vexnar') {
       --set-version-string ProductName 'Vexnar' `
       --set-version-string CompanyName 'Vexnar' `
       --set-version-string LegalCopyright '(c) 2026 Vexnar' `
-      --set-file-version 1.0.3.0 --set-product-version 1.0.3.0
+      --set-file-version 1.0.4.0 --set-product-version 1.0.4.0
     if ($LASTEXITCODE -ne 0) { throw 'rcedit failed' }
     Write-Host '      identity applied'
   } else {
@@ -128,7 +128,7 @@ $templateZip = Join-Path $payload 'template.zip'
 Copy-Item -LiteralPath (Join-Path $root 'vendor\mysql\data-template.zip') -Destination $templateZip -Force
 Copy-Item -LiteralPath (Join-Path $root 'vendor\mysql\schema.sql') -Destination (Join-Path $payload 'schema.sql') -Force
 
-$version = '1.0.3+' + (Get-Date -Format 'yyyyMMdd-HHmm')
+$version = '1.0.4+' + (Get-Date -Format 'yyyyMMdd-HHmm')
 Set-Content -LiteralPath (Join-Path $payload 'version.txt') -Value $version -Encoding ASCII
 Write-Host "      version: $version"
 

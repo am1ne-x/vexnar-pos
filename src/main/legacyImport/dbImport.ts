@@ -500,7 +500,8 @@ export async function upgradeLegacyImportedProducts(
       const id = Number(row.id)
       quantityBefore = roundQty(quantityBefore + (Number(row.quantity) || 0))
       const purchasePrice = scaleLegacyStoredPrice(Number(row.purchase_price) || 0, 4)
-      const salePrice = scaleLegacyStoredPrice(Number(row.sale_price) || 0, 2)
+      const scaledSale = scaleLegacyStoredPrice(Number(row.sale_price) || 0, 2)
+      const salePrice = scaledSale > 0 ? scaledSale : 0.01
       expected.set(id, { categoryId: category.id, purchasePrice, salePrice })
       const key = `${category.id}|${purchasePrice}|${salePrice}`
       const group = productGroups.get(key)

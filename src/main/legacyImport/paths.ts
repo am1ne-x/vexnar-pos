@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'path'
 
 export const LEGACY_STATE_VERSION = 1
-/** إصدار قواعد الاستيراد الخاصة بقاعدة المحل: 2 = عائلة Parfum Extrait + حذف الصفر من السعرين */
+/** إصدار قواعد الاستيراد الخاصة بقاعدة المحل: 2 = عائلة Parfum Extrait + قسمة السعرين على 10 */
 export const LEGACY_RULES_VERSION = 2
 
 export type LegacyMarkerStatus =
@@ -30,7 +30,7 @@ export interface LegacyMarker {
   skipped?: number
   reportPath?: string
   error?: string
-  /** آخر إصدار من قواعد الاستيراد طُبّق على المنتجات المستوردة (2 = Parfum Extrait + حذف الصفر) */
+  /** آخر إصدار من قواعد الاستيراد طُبّق على المنتجات المستوردة (2 = Parfum Extrait + قسمة السعرين على 10) */
   rulesVersion?: number
 }
 

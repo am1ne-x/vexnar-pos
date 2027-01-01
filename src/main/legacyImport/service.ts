@@ -155,7 +155,7 @@ function readImportWindow(marker: LegacyMarker): { fromMs?: number; toMs: number
 
 /**
  * تعديل لمرة واحدة للمنتجات التي استوردتها النسخة السابقة (1.0.2):
- * نقلها إلى عائلة Parfum Extrait وحذف الصفر من سعر الشراء وسعر البيع.
+ * نقلها إلى عائلة Parfum Extrait وقسمة سعر الشراء وسعر البيع على 10.
  */
 async function applyLegacyUpgradeRules(marker: LegacyMarker): Promise<void> {
   const window = readImportWindow(marker)
@@ -364,7 +364,7 @@ async function importRows(
   const normalized = buildNormalizedProducts(rows, {
     existingBarcodes,
     existingInternalCodes: existingInternal,
-    stripTrailingZeroPrices: applyLegacyDbRules,
+    dividePricesBy10: applyLegacyDbRules,
     forceCategoryName: applyLegacyDbRules ? LEGACY_IMPORT_CATEGORY : null,
   })
   const attempt: RunAttempt = {
@@ -429,7 +429,7 @@ async function importRows(
     backupPath,
     backupError,
     legacyRules: applyLegacyDbRules
-      ? { category: LEGACY_IMPORT_CATEGORY, stripTrailingZeroPrices: true }
+      ? { category: LEGACY_IMPORT_CATEGORY, dividePricesBy10: true }
       : undefined,
     warnings: normalized.warnings,
     skippedDetails: normalized.skipped,

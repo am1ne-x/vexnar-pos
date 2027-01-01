@@ -119,10 +119,10 @@ export interface NormalizeOptions {
   existingInternalCodes?: Iterable<string>
   maxSkippedDetails?: number
   /**
-   * حذف الصفر الأخير من سعر الشراء وسعر البيع كما هما في قاعدة المحل القديمة
-   * (قبل تحويل الوحدات): 150 → 15، 300 → 30. الأرقام التي لا تنتهي بصفر تبقى كما هي.
+   * قسمة سعر الشراء وسعر البيع المستوردين من قاعدة المحل القديمة على 10
+   * (قبل تحويل الوحدات): 150 → 15، 200 → 20.
    */
-  stripTrailingZeroPrices?: boolean
+  dividePricesBy10?: boolean
   /** فرض عائلة/قسم واحد على كل المنتجات المستوردة (يُملأ تلقائيًا إن لم يوجد) */
   forceCategoryName?: string | null
 }
@@ -250,11 +250,11 @@ export function roundTo(value: number, decimals: number): number {
 }
 
 /**
- * حذف الصفر الأخير من سعر مستورد من البرنامج القديم (150 → 15).
- * لا يغيّر الأرقام العشرية أو التي لا تنتهي بصفر (155 تبقى 155).
+ * قسمة سعر مستورد من البرنامج القديم على 10 (150 → 15، 200 → 20).
+ * تُطبَّق على كل الأسعار الموجبة قبل تحويل الوحدات.
  */
-export function stripTrailingZeroPrice(value: number): number {
-  if (!Number.isFinite(value) || !Number.isInteger(value) || value % 10 !== 0) return value
+export function divideLegacyPriceBy10(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return value
   return value / 10
 }
 
@@ -265,8 +265,7 @@ export function stripTrailingZeroPrice(value: number): number {
  */
 export function scaleLegacyStoredPrice(value: number, decimals: number): number {
   if (!Number.isFinite(value) || value <= 0) return value
-  const scaled = roundTo(value / 10, decimals)
-  return scaled > 0 ? scaled : value
+  return roundTo(value / 10, decimals)
 }
 
 function normalizeCode(value: unknown): string {
@@ -1107,9 +1106,9 @@ export function buildNormalizedProducts(
     // (أو 1 دج عند غيابهما) بدل حذف المنتج، مع تسجيله ضمن التحذيرات.
     let rawSale = parseLegacyNumber(row.sale_price)
     let rawPurchase = parseLegacyNumber(row.purchase_price)
-    if (options.stripTrailingZeroPrices) {
-      if (rawSale !== null) rawSale = stripTrailingZeroPrice(rawSale)
-      if (rawPurchase !== null) rawPurchase = stripTrailingZeroPrice(rawPurchase)
+    if (options.dividePricesBy10) {
+      if (rawSale !== null) rawSale = divideLegacyPriceBy10(rawSale)
+      if (rawPurchase !== null) rawPurchase = divideLegacyPriceBy10(rawPurchase)
     }
     if (rawPurchase === null || rawPurchase < 0) rawPurchase = 0
     if (rawSale === null || !(rawSale > 0)) {

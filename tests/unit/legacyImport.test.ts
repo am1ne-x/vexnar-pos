@@ -12,9 +12,9 @@ import {
   parseLegacyNumber,
   planStockRefill,
   rankProductTables,
+  divideLegacyPriceBy10,
   rowsFromHeaderMap,
   scaleLegacyStoredPrice,
-  stripTrailingZeroPrice,
   toLatinDigits,
   unitConversion,
   type NormalizedProduct,
@@ -371,11 +371,14 @@ describe('تحويل الصفوف إلى منتجات Vexnar', () => {
     expect(unitConversion('xyz').known).toBe(false)
   })
 
-  it('يحذف الصفر الأخير من سعر الشراء والبيع ويضع المنتجات في عائلة Parfum Extrait (قواعد قاعدة المحل)', () => {
-    expect(stripTrailingZeroPrice(150)).toBe(15)
-    expect(stripTrailingZeroPrice(300)).toBe(30)
-    expect(stripTrailingZeroPrice(155)).toBe(155)
-    expect(stripTrailingZeroPrice(15.5)).toBe(15.5)
+  it('يقسم سعر الشراء والبيع على 10 ويضع المنتجات في عائلة Parfum Extrait (قواعد قاعدة المحل)', () => {
+    expect(divideLegacyPriceBy10(150)).toBe(15)
+    expect(divideLegacyPriceBy10(200)).toBe(20)
+    expect(divideLegacyPriceBy10(155)).toBe(15.5)
+    expect(divideLegacyPriceBy10(22)).toBe(2.2)
+    expect(divideLegacyPriceBy10(5276)).toBe(527.6)
+    expect(divideLegacyPriceBy10(12.5)).toBe(1.25)
+    expect(divideLegacyPriceBy10(0)).toBe(0)
     expect(scaleLegacyStoredPrice(0.15, 4)).toBeCloseTo(0.015)
     expect(scaleLegacyStoredPrice(0, 4)).toBe(0)
 
@@ -384,13 +387,16 @@ describe('تحويل الصفوف إلى منتجات Vexnar', () => {
         { name: 'عطر 1', purchase_price: 150, sale_price: 300, stock: 4, category: 'عائلة قديمة' },
         { name: 'عطر 2', purchase_price: 120, sale_price: 250, stock: 1, category: 'أخرى' },
         { name: 'عطر 3', purchase_price: 100, sale_price: 180, stock: 1 },
-        { name: 'بلا صفر', purchase_price: 155, sale_price: 155, stock: 1 },
+        { name: 'بلا صفر', purchase_price: 155, sale_price: 155, stock: 1, category: 'السجائر' },
+        { name: 'سعر غريب', purchase_price: 22, sale_price: 5276, stock: 10, category: 'المكسرات' },
+        { name: 'عشري', purchase_price: 12.5, sale_price: 12.5, stock: 2 },
+        { name: 'صغير', purchase_price: 0.5, sale_price: 0.05, stock: 1 },
         { name: 'سائل', purchase_price: 600, sale_price: 1500, stock: 2, unit: 'L' },
       ],
-      { stripTrailingZeroPrices: true, forceCategoryName: LEGACY_IMPORT_CATEGORY }
+      { dividePricesBy10: true, forceCategoryName: LEGACY_IMPORT_CATEGORY }
     )
-    expect(result.products.length).toBe(5)
-    const [first, second, third, noZero, liquid] = result.products
+    expect(result.products.length).toBe(8)
+    const [first, second, third, noZero, odd, decimal, tiny, liquid] = result.products
     expect(first.purchasePrice).toBe(15)
     expect(first.salePrice).toBe(30)
     expect(first.categoryName).toBe('Parfum Extrait')
@@ -400,11 +406,23 @@ describe('تحويل الصفوف إلى منتجات Vexnar', () => {
     expect(third.purchasePrice).toBe(10)
     expect(third.salePrice).toBe(18)
     expect(third.categoryName).toBe('Parfum Extrait')
-    expect(noZero.purchasePrice).toBe(155)
-    expect(noZero.salePrice).toBe(155)
+    expect(noZero.purchasePrice).toBe(15.5)
+    expect(noZero.salePrice).toBe(15.5)
+    expect(noZero.categoryName).toBe('Parfum Extrait')
+    expect(odd.purchasePrice).toBe(2.2)
+    expect(odd.salePrice).toBe(527.6)
+    expect(odd.quantity).toBe(10)
+    expect(odd.categoryName).toBe('Parfum Extrait')
+    expect(decimal.purchasePrice).toBe(1.25)
+    expect(decimal.salePrice).toBe(1.25)
+    expect(decimal.categoryName).toBe('Parfum Extrait')
+    expect(tiny.purchasePrice).toBe(0.05)
+    expect(tiny.salePrice).toBe(0.01)
+    expect(tiny.categoryName).toBe('Parfum Extrait')
     expect(liquid.unit).toBe('mL')
     expect(liquid.purchasePrice).toBeCloseTo(0.06)
     expect(liquid.salePrice).toBeCloseTo(0.15)
+    expect(liquid.categoryName).toBe('Parfum Extrait')
 
     // بدون الخيارات تبقى القواعد القديمة (Excel/CSV والاستيراد العادي)
     const plain = buildNormalizedProducts([
