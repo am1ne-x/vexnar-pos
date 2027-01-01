@@ -118,7 +118,17 @@ export interface NormalizeOptions {
   existingBarcodes?: Iterable<string>
   existingInternalCodes?: Iterable<string>
   maxSkippedDetails?: number
+  /**
+   * حذف الصفر الأخير من سعر الشراء وسعر البيع كما هما في قاعدة المحل القديمة
+   * (قبل تحويل الوحدات): 150 → 15، 300 → 30. الأرقام التي لا تنتهي بصفر تبقى كما هي.
+   */
+  stripTrailingZeroPrices?: boolean
+  /** فرض عائلة/قسم واحد على كل المنتجات المستوردة (يُملأ تلقائيًا إن لم يوجد) */
+  forceCategoryName?: string | null
 }
+
+/** العائلة/القسم الموحّد للمنتجات المستوردة من قاعدة بيانات المحل القديمة */
+export const LEGACY_IMPORT_CATEGORY = 'Parfum Extrait'
 
 // ── تطبيع النصوص والأرقام ───────────────────────────────────────
 
@@ -237,6 +247,26 @@ export function parseLegacyDate(value: unknown): string | null {
 export function roundTo(value: number, decimals: number): number {
   const f = 10 ** decimals
   return Math.round((Number(value) + Number.EPSILON) * f) / f
+}
+
+/**
+ * حذف الصفر الأخير من سعر مستورد من البرنامج القديم (150 → 15).
+ * لا يغيّر الأرقام العشرية أو التي لا تنتهي بصفر (155 تبقى 155).
+ */
+export function stripTrailingZeroPrice(value: number): number {
+  if (!Number.isFinite(value) || !Number.isInteger(value) || value % 10 !== 0) return value
+  return value / 10
+}
+
+/**
+ * تخفيض سعر مخزَّن سابقًا (بعد تحويل الوحدات) إلى العُشر، للمنتجات التي
+ * استوردتها النسخة القديمة. تُستخدم عند الترقية فقط لأن تحويل الوحدات
+ * قد يكون أزال الصفر من القيمة المخزنة (مثل 150 لتر → 0.15 مل).
+ */
+export function scaleLegacyStoredPrice(value: number, decimals: number): number {
+  if (!Number.isFinite(value) || value <= 0) return value
+  const scaled = roundTo(value / 10, decimals)
+  return scaled > 0 ? scaled : value
 }
 
 function normalizeCode(value: unknown): string {
@@ -1077,6 +1107,10 @@ export function buildNormalizedProducts(
     // (أو 1 دج عند غيابهما) بدل حذف المنتج، مع تسجيله ضمن التحذيرات.
     let rawSale = parseLegacyNumber(row.sale_price)
     let rawPurchase = parseLegacyNumber(row.purchase_price)
+    if (options.stripTrailingZeroPrices) {
+      if (rawSale !== null) rawSale = stripTrailingZeroPrice(rawSale)
+      if (rawPurchase !== null) rawPurchase = stripTrailingZeroPrice(rawPurchase)
+    }
     if (rawPurchase === null || rawPurchase < 0) rawPurchase = 0
     if (rawSale === null || !(rawSale > 0)) {
       warnings.fixedSalePrice++
@@ -1154,7 +1188,10 @@ export function buildNormalizedProducts(
     const oldPrice =
       oldPriceRaw !== null && oldPriceRaw > 0 ? roundTo(oldPriceRaw * conv.priceFactor, 2) : null
 
-    const categoryName = textValue(row.category).replace(/\s+/g, ' ').trim().slice(0, 100) || null
+    const forcedCategory = options.forceCategoryName
+      ? options.forceCategoryName.replace(/\s+/g, ' ').trim().slice(0, 100)
+      : ''
+    const categoryName = forcedCategory || textValue(row.category).replace(/\s+/g, ' ').trim().slice(0, 100) || null
 
     products.push({
       name,

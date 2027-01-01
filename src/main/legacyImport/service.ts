@@ -11,7 +11,7 @@
  * لا تُعدَّل قاعدة المحل القديمة، والنسخ المؤقتة تُحذف بعد الاستيراد.
  */
 import { randomBytes } from 'crypto'
-import { existsSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { BrowserWindow, dialog } from 'electron'
 import type {
@@ -21,6 +21,7 @@ import type {
   LegacyStockRefreshResult,
 } from '../../common/legacyImport'
 import {
+  LEGACY_IMPORT_CATEGORY,
   buildNormalizedProducts,
   planStockRefill,
   rankProductTables,
@@ -31,8 +32,10 @@ import { selectCandidates, runDetection, type DiscoveryResult, type LockedCandid
 import type { DumpOutcome } from './mysqlSource'
 import { loadMysqlAdminConfig } from './mysqlAdmin'
 import {
+  LEGACY_RULES_VERSION,
   decideLegacyImportGate,
   ensureDir,
+  needsLegacyImportUpgrade,
   newRunId,
   readMarker,
   removeDirSafe,
@@ -40,6 +43,7 @@ import {
   backupsDir,
   workRoot,
   writeMarker,
+  type LegacyMarker,
 } from './paths'
 import { findMysqlBin, legacyScriptsDir } from './shell'
 
@@ -130,9 +134,84 @@ async function getVexnarIdentity(): Promise<{ dataDir: string; installDir: strin
   }
 }
 
+function readImportWindow(marker: LegacyMarker): { fromMs?: number; toMs: number } | null {
+  const markerMs = Date.parse(marker.at)
+  if (!Number.isFinite(markerMs)) return null
+  let fromMs: number | undefined
+  let finishedMs: number | undefined
+  if (marker.reportPath && existsSync(marker.reportPath)) {
+    try {
+      const report = JSON.parse(readFileSync(marker.reportPath, 'utf8')) as { startedAt?: unknown; finishedAt?: unknown }
+      const start = Date.parse(String(report.startedAt || ''))
+      if (Number.isFinite(start)) fromMs = start
+      const finish = Date.parse(String(report.finishedAt || ''))
+      if (Number.isFinite(finish)) finishedMs = finish
+    } catch {
+      /* تقرير مفقود أو تالف — نكتفي بوقت انتهاء الاستيراد */
+    }
+  }
+  return { fromMs, toMs: Math.max(markerMs, finishedMs ?? markerMs) }
+}
+
+/**
+ * تعديل لمرة واحدة للمنتجات التي استوردتها النسخة السابقة (1.0.2):
+ * نقلها إلى عائلة Parfum Extrait وحذف الصفر من سعر الشراء وسعر البيع.
+ */
+async function applyLegacyUpgradeRules(marker: LegacyMarker): Promise<void> {
+  const window = readImportWindow(marker)
+  if (!window) throw new Error('تعذّر تحديد وقت الاستيراد السابق')
+
+  let backupPath: string | null = null
+  let backupError: string | undefined
+  const cfg = await loadDbConfig()
+  const adminCfg = cfg ? loadMysqlAdminConfig(cfg) : null
+  const mysqlBin = findMysqlBin(lastClientBins)
+  if (cfg && mysqlBin) {
+    try {
+      const backupCfg = adminCfg
+        ? { host: adminCfg.host, port: adminCfg.port, user: adminCfg.user, password: adminCfg.password, database: cfg.database }
+        : cfg
+      const { backupVexnarDatabase } = await import('./dbImport')
+      backupPath = await backupVexnarDatabase(backupCfg, backupsDir(), mysqlBin)
+    } catch (err) {
+      backupError = errorText(err)
+      console.warn('[LegacyImport] تعذر أخذ نسخة أمان قبل تعديل الأسعار:', backupError)
+    }
+  } else {
+    backupError = 'أدوات MySQL غير متوفرة لأخذ نسخة أمان'
+  }
+
+  const { getDb } = await import('../../server/db/connection')
+  const { upgradeLegacyImportedProducts } = await import('./dbImport')
+  const result = await upgradeLegacyImportedProducts(getDb() as never, window, LEGACY_IMPORT_CATEGORY)
+  const reportPath = writeJsonReport(`upgrade-rules-${currentRunId()}.json`, {
+    at: new Date().toISOString(),
+    markerSource: marker.source,
+    markerAt: marker.at,
+    window,
+    backupPath,
+    backupError,
+    result,
+  })
+  writeMarker({
+    status: marker.status,
+    at: marker.at,
+    source: marker.source,
+    products: marker.products,
+    skipped: marker.skipped,
+    reportPath: marker.reportPath,
+    error: marker.error,
+    rulesVersion: LEGACY_RULES_VERSION,
+  })
+  console.log(
+    `[LegacyImport] طُبّقت قواعد الاستيراد على ${result.productsUpdated} منتجًا مستوردًا سابقًا (${LEGACY_IMPORT_CATEGORY}) — ${reportPath}`
+  )
+}
+
 /**
  * يُستدعى قبل تحميل الواجهة (وشاشة الإقلاع ظاهرة). يعيد true إذا يجب تشغيل الاستيراد.
- * على التثبيت العادي بعد أول مرة: قراءة ملف العلامة فقط (سريع جدًا).
+ * على التثبيت العادي بعد أول مرة: قراءة ملف العلامة فقط (سريع جدًا)، مع ترقية
+ * لمرة واحدة للمنتجات المستوردة سابقًا في النسخة القديمة.
  */
 export async function prepareLegacyImportGate(opts: { clientMode: boolean; trialBuild: boolean }): Promise<boolean> {
   try {
@@ -140,7 +219,8 @@ export async function prepareLegacyImportGate(opts: { clientMode: boolean; trial
     const disabled = process.env.VEXNAR_LEGACY_IMPORT === '0'
     if (opts.clientMode || opts.trialBuild || disabled) return false
     const marker = readMarker()
-    if (marker && marker.status !== 'failed') return false
+    const needsUpgrade = needsLegacyImportUpgrade(marker)
+    if (marker && marker.status !== 'failed' && !needsUpgrade) return false
 
     let productCount: number | null = null
     const { getDb } = await import('../../server/db/connection')
@@ -152,6 +232,14 @@ export async function prepareLegacyImportGate(opts: { clientMode: boolean; trial
       } catch {
         if (attempt < 23) await sleep(500)
       }
+    }
+    if (needsUpgrade && marker) {
+      try {
+        await applyLegacyUpgradeRules(marker)
+      } catch (err) {
+        console.warn('[LegacyImport] تعذّر تطبيق قواعد الاستيراد على المنتجات السابقة:', errorText(err))
+      }
+      return false
     }
     const decision = decideLegacyImportGate({
       clientMode: opts.clientMode,
@@ -225,7 +313,8 @@ interface ImportRowsResult {
 async function importRows(
   rows: Array<Record<string, unknown>>,
   meta: ImportSuccessMeta,
-  gateMode: boolean
+  gateMode: boolean,
+  applyLegacyDbRules = false
 ): Promise<ImportRowsResult> {
   const { getDb } = await import('../../server/db/connection')
   const { importProductsIntoVexnar, backupVexnarDatabase } = await import('./dbImport')
@@ -275,6 +364,8 @@ async function importRows(
   const normalized = buildNormalizedProducts(rows, {
     existingBarcodes,
     existingInternalCodes: existingInternal,
+    stripTrailingZeroPrices: applyLegacyDbRules,
+    forceCategoryName: applyLegacyDbRules ? LEGACY_IMPORT_CATEGORY : null,
   })
   const attempt: RunAttempt = {
     source: meta.source,
@@ -337,6 +428,9 @@ async function importRows(
     stockSource,
     backupPath,
     backupError,
+    legacyRules: applyLegacyDbRules
+      ? { category: LEGACY_IMPORT_CATEGORY, stripTrailingZeroPrices: true }
+      : undefined,
     warnings: normalized.warnings,
     skippedDetails: normalized.skipped,
   }
@@ -349,6 +443,7 @@ async function importRows(
       products: result.imported,
       skipped: normalized.skippedTotal,
       reportPath,
+      rulesVersion: applyLegacyDbRules ? LEGACY_RULES_VERSION : undefined,
     })
     setState({
       phase: 'done',
@@ -594,7 +689,7 @@ export async function startLegacyImport(): Promise<void> {
       return
     }
 
-    const gateImporter: LegacyRowsConsumer = (rows, meta) => importRows(rows, meta, true)
+    const gateImporter: LegacyRowsConsumer = (rows, meta) => importRows(rows, meta, true, true)
 
     // 1) MySQL/MariaDB
     if (await tryMysqlSources(discovery, report, runRoot, gateImporter)) return
@@ -856,7 +951,7 @@ export async function importProductsFromSpreadsheet(filePath: string): Promise<L
       source: `ملف Excel/CSV — ${filePath.split(/[\\/]/).pop()}`,
       report: baseReport(),
     }
-    const result = await importRows(parsed.rows, meta, gatePhase !== null)
+    const result = await importRows(parsed.rows, meta, gatePhase !== null, false)
     if (!result.ok) {
       if (gatePhase) setState({ phase: gatePhase, step: undefined })
       return { ok: false, error: result.error || 'لا صفوف صالحة في الملف' }

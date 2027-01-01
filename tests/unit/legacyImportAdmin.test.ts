@@ -7,7 +7,7 @@ import {
   loadMysqlAdminConfig,
   parseMysqlClientCnf,
 } from '../../src/main/legacyImport/mysqlAdmin'
-import { decideLegacyImportGate, type LegacyMarker } from '../../src/main/legacyImport/paths'
+import { decideLegacyImportGate, needsLegacyImportUpgrade, type LegacyMarker } from '../../src/main/legacyImport/paths'
 
 describe('إعداد MySQL الإداري للاستيراد', () => {
   it('يقرأ قسم [client] فقط ويتجاهل الأقسام الأخرى والتعليقات', () => {
@@ -76,5 +76,30 @@ describe('قرار بوابة الاستيراد وإعادة المحاولة',
     expect(decideLegacyImportGate({ ...base, marker: null, trialBuild: true })).toBe('skip')
     expect(decideLegacyImportGate({ ...base, marker: null, disabled: true })).toBe('skip')
     expect(decideLegacyImportGate({ ...base, marker: null, productCount: null })).toBe('skip')
+  })
+})
+
+describe('قرار ترقية المنتجات المستوردة سابقًا', () => {
+  const marker = (patch: Partial<LegacyMarker> = {}): LegacyMarker => ({
+    version: 1,
+    status: 'imported',
+    at: '2026-12-31T00:00:00.000Z',
+    source: 'MySQL — boutique (MySQL)',
+    ...patch,
+  })
+
+  it('يطبّق الترقية على استيراد قاعدة محل قديم لم تُطبَّق عليه قواعد الإصدار 2', () => {
+    expect(needsLegacyImportUpgrade(marker())).toBe(true)
+    expect(needsLegacyImportUpgrade(marker({ rulesVersion: 1 }))).toBe(true)
+    expect(needsLegacyImportUpgrade(marker({ rulesVersion: 2 }))).toBe(false)
+  })
+
+  it('لا يطبّقها على Excel/CSV ولا على الحالات غير المستوردة', () => {
+    expect(needsLegacyImportUpgrade(marker({ source: 'ملف Excel/CSV — produits.xlsx' }))).toBe(false)
+    expect(needsLegacyImportUpgrade(marker({ status: 'failed' }))).toBe(false)
+    expect(needsLegacyImportUpgrade(marker({ status: 'skipped-existing-data' }))).toBe(false)
+    expect(needsLegacyImportUpgrade(marker({ status: 'skipped-by-user' }))).toBe(false)
+    expect(needsLegacyImportUpgrade(marker({ status: 'none-found' }))).toBe(false)
+    expect(needsLegacyImportUpgrade(null)).toBe(false)
   })
 })

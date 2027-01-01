@@ -609,7 +609,6 @@ body.locale-fr .psc-fkey b {
 }
 .psc-card-emoji { font-size: 44px; line-height: 1; flex-shrink: 0; }
 .psc-card-name { font-size: 13px; font-weight: 800; text-align: center; line-height: 1.25; width: 100%; min-height: 1.6em; flex-shrink: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.psc-card-price { font-size: 13.5px; color: rgb(21, 128, 61); font-weight: 800; line-height: 1.2; flex-shrink: 0; white-space: nowrap; }
 .psc-card-add { border-style: dashed; justify-content: center; }
 .psc-add-circle {
   width: 34px;

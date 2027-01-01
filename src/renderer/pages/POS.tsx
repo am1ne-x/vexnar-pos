@@ -2140,7 +2140,7 @@ export const POS: React.FC = () => {
           </div>
         </section>
 
-        {/* ── العمود: صور منتجات الفاتورة فقط (صورة + اسم + سعر) ── */}
+        {/* ── العمود: صور منتجات الفاتورة فقط (صورة + اسم + كمية، بلا سعر) ── */}
         <aside className="psc-prods">
           <div className="psc-grid">
             {cart.items.length === 0 ? (
@@ -2165,7 +2165,6 @@ export const POS: React.FC = () => {
                       {!weighty && <span className="psc-card-qty" dir="ltr">×{fmtQty(qty)}</span>}
                     </span>
                     {!imgOnly && <span className="psc-card-name">{it.name} — {t(it.unitName)}</span>}
-                    {!imgOnly && <span className="psc-card-price">{t('د.ج')} {fmt(Number(it.unitPrice) || 0)}</span>}
                   </button>
                 )
               })

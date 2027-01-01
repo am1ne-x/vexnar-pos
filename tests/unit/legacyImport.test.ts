@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import {
+  LEGACY_IMPORT_CATEGORY,
   aggregateStockIntoRows,
   buildNormalizedProducts,
   detectProductTable,
@@ -12,13 +13,20 @@ import {
   planStockRefill,
   rankProductTables,
   rowsFromHeaderMap,
+  scaleLegacyStoredPrice,
+  stripTrailingZeroPrice,
   toLatinDigits,
   unitConversion,
   type NormalizedProduct,
   type ProductTableMapping,
   type SourceTable,
 } from '../../src/common/utils/legacyProductMap'
-import { importProductsIntoVexnar, refillStockInVexnar } from '../../src/main/legacyImport/dbImport'
+import {
+  LEGACY_RULES_SETTING_KEY,
+  importProductsIntoVexnar,
+  refillStockInVexnar,
+  upgradeLegacyImportedProducts,
+} from '../../src/main/legacyImport/dbImport'
 import { selectCandidates, shopKeywordScore, type DetectionReport } from '../../src/main/legacyImport/detect'
 import { parseCsvText, parseSpreadsheetFile } from '../../src/main/legacyImport/excelCsv'
 import { openSqliteSource, fetchSqliteRows, closeSqliteSource } from '../../src/main/legacyImport/sqliteSource'
@@ -362,6 +370,50 @@ describe('تحويل الصفوف إلى منتجات Vexnar', () => {
     expect(unitConversion('علبة').wasPack).toBe(true)
     expect(unitConversion('xyz').known).toBe(false)
   })
+
+  it('يحذف الصفر الأخير من سعر الشراء والبيع ويضع المنتجات في عائلة Parfum Extrait (قواعد قاعدة المحل)', () => {
+    expect(stripTrailingZeroPrice(150)).toBe(15)
+    expect(stripTrailingZeroPrice(300)).toBe(30)
+    expect(stripTrailingZeroPrice(155)).toBe(155)
+    expect(stripTrailingZeroPrice(15.5)).toBe(15.5)
+    expect(scaleLegacyStoredPrice(0.15, 4)).toBeCloseTo(0.015)
+    expect(scaleLegacyStoredPrice(0, 4)).toBe(0)
+
+    const result = buildNormalizedProducts(
+      [
+        { name: 'عطر 1', purchase_price: 150, sale_price: 300, stock: 4, category: 'عائلة قديمة' },
+        { name: 'عطر 2', purchase_price: 120, sale_price: 250, stock: 1, category: 'أخرى' },
+        { name: 'عطر 3', purchase_price: 100, sale_price: 180, stock: 1 },
+        { name: 'بلا صفر', purchase_price: 155, sale_price: 155, stock: 1 },
+        { name: 'سائل', purchase_price: 600, sale_price: 1500, stock: 2, unit: 'L' },
+      ],
+      { stripTrailingZeroPrices: true, forceCategoryName: LEGACY_IMPORT_CATEGORY }
+    )
+    expect(result.products.length).toBe(5)
+    const [first, second, third, noZero, liquid] = result.products
+    expect(first.purchasePrice).toBe(15)
+    expect(first.salePrice).toBe(30)
+    expect(first.categoryName).toBe('Parfum Extrait')
+    expect(second.purchasePrice).toBe(12)
+    expect(second.salePrice).toBe(25)
+    expect(second.categoryName).toBe('Parfum Extrait')
+    expect(third.purchasePrice).toBe(10)
+    expect(third.salePrice).toBe(18)
+    expect(third.categoryName).toBe('Parfum Extrait')
+    expect(noZero.purchasePrice).toBe(155)
+    expect(noZero.salePrice).toBe(155)
+    expect(liquid.unit).toBe('mL')
+    expect(liquid.purchasePrice).toBeCloseTo(0.06)
+    expect(liquid.salePrice).toBeCloseTo(0.15)
+
+    // بدون الخيارات تبقى القواعد القديمة (Excel/CSV والاستيراد العادي)
+    const plain = buildNormalizedProducts([
+      { name: 'عطر', purchase_price: 150, sale_price: 300, stock: 1, category: 'عائلة قديمة' },
+    ])
+    expect(plain.products[0].purchasePrice).toBe(150)
+    expect(plain.products[0].salePrice).toBe(300)
+    expect(plain.products[0].categoryName).toBe('عائلة قديمة')
+  })
 })
 
 describe('رأس ملف Excel/CSV', () => {
@@ -433,8 +485,9 @@ function makeFakeDb() {
     products: [] as Array<Record<string, unknown>>,
     stock_batches: [] as Array<Record<string, unknown>>,
     stock_movements: [] as Array<Record<string, unknown>>,
+    settings: [] as Array<Record<string, unknown>>,
   }
-  let nextId = { categories: 1, products: 1, stock_batches: 1, stock_movements: 1 }
+  let nextId = { categories: 1, products: 1, stock_batches: 1, stock_movements: 1, settings: 1 }
 
   const tableApi = (table: keyof typeof state) => {
     const predicates: Array<(row: Record<string, unknown>) => boolean> = []
@@ -443,8 +496,28 @@ function makeFakeDb() {
       const rows = state[table].filter((r) => predicates.every((fn) => fn(r)))
       return Promise.resolve(rows.map((r) => ({ ...r })))
     }
+    api.first = async () => {
+      const rows = state[table].filter((r) => predicates.every((fn) => fn(r)))
+      return rows[0] ? { ...rows[0] } : undefined
+    }
     api.whereNotNull = (col: string) => {
       predicates.push((r) => r[col] !== null && r[col] !== undefined)
+      return api
+    }
+    api.whereNull = (col: string) => {
+      predicates.push((r) => r[col] === null || r[col] === undefined)
+      return api
+    }
+    api.whereRaw = (sql: string, params: unknown[] = []) => {
+      const m = /UNIX_TIMESTAMP\(created_at\)\s*(<=|>=)\s*\?/.exec(sql)
+      if (m) {
+        const op = m[1]
+        const bound = Number(params[0])
+        predicates.push((r) => {
+          const ts = Number(r.created_at)
+          return op === '<=' ? ts <= bound : ts >= bound
+        })
+      }
       return api
     }
     api.where = (criteria: Record<string, unknown>) => {
@@ -541,6 +614,97 @@ describe('الإدخال في قاعدة Vexnar', () => {
     expect(state.products[1].barcode).toBeNull()
     expect(state.products[1].category_id).toBe(7)
     expect(res.categoriesCreated).toBe(0)
+  })
+})
+
+describe('تعديل المنتجات المستوردة سابقًا عند الترقية', () => {
+  const fromMs = Date.parse('2026-12-31T00:00:00.000Z')
+  const toMs = Date.parse('2026-12-31T00:10:00.000Z')
+  const importedAt = Date.parse('2026-12-31T00:05:00.000Z') / 1000
+  const earlier = Date.parse('2026-12-30T22:00:00.000Z') / 1000
+  const later = Date.parse('2026-12-31T01:00:00.000Z') / 1000
+
+  function seed() {
+    const { db, state } = makeFakeDb()
+    state.categories.push({ id: 1, name: 'عائلة قديمة' })
+    state.products.push(
+      { id: 1, name: 'عطر أ', category_id: 1, purchase_price: 150, sale_price: 300, quantity: 5, created_at: importedAt, deleted_at: null },
+      { id: 2, name: 'عطر ب', category_id: null, purchase_price: 100, sale_price: 180, quantity: 2, created_at: importedAt, deleted_at: null },
+      { id: 3, name: 'منتج يدوي', category_id: 1, purchase_price: 200, sale_price: 400, quantity: 1, created_at: later, deleted_at: null },
+      { id: 4, name: 'قديم قبل الاستيراد', category_id: 1, purchase_price: 150, sale_price: 300, quantity: 1, created_at: earlier, deleted_at: null },
+      { id: 5, name: 'محذوف', category_id: 1, purchase_price: 150, sale_price: 300, quantity: 1, created_at: importedAt, deleted_at: '2026-12-31' }
+    )
+    state.stock_batches.push(
+      { id: 1, product_id: 1, purchase_id: null, quantity: 5, remaining_quantity: 5, purchase_price: 150, created_at: importedAt },
+      { id: 2, product_id: 3, purchase_id: null, quantity: 1, remaining_quantity: 1, purchase_price: 200, created_at: later },
+      { id: 3, product_id: 2, purchase_id: 9, quantity: 2, remaining_quantity: 2, purchase_price: 100, created_at: importedAt }
+    )
+    return { db, state }
+  }
+
+  it('ينقل المنتجات المستوردة إلى Parfum Extrait ويقسم سعر الشراء والبيع على 10 دون المساس بغيرها', async () => {
+    const { db, state } = seed()
+    const res = await upgradeLegacyImportedProducts(db as never, { fromMs, toMs }, LEGACY_IMPORT_CATEGORY)
+    expect(res.alreadyApplied).toBe(false)
+    expect(res.productsUpdated).toBe(2)
+    expect(res.batchesUpdated).toBe(1)
+    expect(res.categoryCreated).toBe(true)
+    expect(res.verification.ok).toBe(true)
+
+    const cat = state.categories.find((c) => c.name === LEGACY_IMPORT_CATEGORY)
+    expect(cat).toBeTruthy()
+    const p1 = state.products.find((p) => p.id === 1)!
+    expect(p1.category_id).toBe(cat!.id)
+    expect(p1.purchase_price).toBe(15)
+    expect(p1.sale_price).toBe(30)
+    expect(p1.quantity).toBe(5)
+    const p2 = state.products.find((p) => p.id === 2)!
+    expect(p2.category_id).toBe(cat!.id)
+    expect(p2.purchase_price).toBe(10)
+    expect(p2.sale_price).toBe(18)
+
+    // المنتج اليدوي (بعد الاستيراد) والذي قبل الاستيراد والمحذوف لا تُمسّ
+    const p3 = state.products.find((p) => p.id === 3)!
+    expect(p3.category_id).toBe(1)
+    expect(p3.purchase_price).toBe(200)
+    expect(p3.sale_price).toBe(400)
+    const p4 = state.products.find((p) => p.id === 4)!
+    expect(p4.category_id).toBe(1)
+    expect(p4.purchase_price).toBe(150)
+    expect(p4.sale_price).toBe(300)
+    const p5 = state.products.find((p) => p.id === 5)!
+    expect(p5.purchase_price).toBe(150)
+    expect(p5.sale_price).toBe(300)
+
+    // دفعة الاستيراد الافتتاحية فقط تُعدَّل
+    expect(state.stock_batches.find((b) => b.id === 1)!.purchase_price).toBe(15)
+    expect(state.stock_batches.find((b) => b.id === 2)!.purchase_price).toBe(200)
+    expect(state.stock_batches.find((b) => b.id === 3)!.purchase_price).toBe(100)
+    expect(state.settings.find((s) => s.key === LEGACY_RULES_SETTING_KEY)!.value).toBe('2')
+  })
+
+  it('لا يعيد تقسيم الأسعار إذا كانت القواعد مطبقة في قاعدة البيانات', async () => {
+    const { db, state } = seed()
+    await upgradeLegacyImportedProducts(db as never, { fromMs, toMs }, LEGACY_IMPORT_CATEGORY)
+    const second = await upgradeLegacyImportedProducts(db as never, { fromMs, toMs }, LEGACY_IMPORT_CATEGORY)
+    expect(second.alreadyApplied).toBe(true)
+    expect(second.productsUpdated).toBe(0)
+    const p1 = state.products.find((p) => p.id === 1)!
+    expect(p1.purchase_price).toBe(15)
+    expect(p1.sale_price).toBe(30)
+  })
+
+  it('يعيد استخدام عائلة Parfum Extrait الموجودة مسبقًا', async () => {
+    const { db, state } = makeFakeDb()
+    state.categories.push({ id: 1, name: 'عائلة قديمة' }, { id: 8, name: 'parfum extrait' })
+    state.products.push({
+      id: 1, name: 'عطر', category_id: 1, purchase_price: 150, sale_price: 300, quantity: 1,
+      created_at: importedAt, deleted_at: null,
+    })
+    const res = await upgradeLegacyImportedProducts(db as never, { fromMs, toMs }, LEGACY_IMPORT_CATEGORY)
+    expect(res.categoryCreated).toBe(false)
+    expect(res.categoryId).toBe(8)
+    expect(state.products[0].category_id).toBe(8)
   })
 })
 

@@ -11,6 +11,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'path'
 
 export const LEGACY_STATE_VERSION = 1
+/** إصدار قواعد الاستيراد الخاصة بقاعدة المحل: 2 = عائلة Parfum Extrait + حذف الصفر من السعرين */
+export const LEGACY_RULES_VERSION = 2
 
 export type LegacyMarkerStatus =
   | 'imported'
@@ -28,6 +30,8 @@ export interface LegacyMarker {
   skipped?: number
   reportPath?: string
   error?: string
+  /** آخر إصدار من قواعد الاستيراد طُبّق على المنتجات المستوردة (2 = Parfum Extrait + حذف الصفر) */
+  rulesVersion?: number
 }
 
 export function legacyImportRoot(): string {
@@ -93,6 +97,22 @@ export function decideLegacyImportGate(input: {
   return 'run'
 }
 
+function isSpreadsheetSource(source?: string): boolean {
+  return /^ملف\s+Excel\/CSV/i.test(String(source || '').trim())
+}
+
+/**
+ * هل يحتاج التثبيت الحالي إلى تعديل لمرة واحدة للمنتجات التي استوردتها النسخة
+ * السابقة؟ نعم فقط إذا نجح الاستيراد التلقائي من قاعدة المحل (وليس من Excel/CSV)
+ * ولم تُطبَّق قواعد الإصدار 2 بعد.
+ */
+export function needsLegacyImportUpgrade(marker: LegacyMarker | null): boolean {
+  if (!marker || marker.status !== 'imported') return false
+  if (Number(marker.rulesVersion) >= LEGACY_RULES_VERSION) return false
+  if (isSpreadsheetSource(marker.source)) return false
+  return true
+}
+
 export function readMarker(): LegacyMarker | null {
   try {
     const file = stateFilePath()
@@ -115,6 +135,7 @@ export function writeMarker(marker: Omit<LegacyMarker, 'version' | 'at'> & { at?
     skipped: marker.skipped,
     reportPath: marker.reportPath,
     error: marker.error,
+    rulesVersion: marker.rulesVersion,
   }
   try {
     ensureDir(legacyImportRoot())

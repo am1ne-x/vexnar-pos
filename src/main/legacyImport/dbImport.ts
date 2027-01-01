@@ -10,8 +10,15 @@ import { spawn } from 'child_process'
 import { createWriteStream, existsSync, statSync, unlinkSync } from 'fs'
 import { join } from 'path'
 import type { Knex } from 'knex'
-import type { NormalizedProduct, StockRefillUpdate } from '../../common/utils/legacyProductMap'
-import { ensureDir } from './paths'
+import {
+  LEGACY_IMPORT_CATEGORY,
+  scaleLegacyStoredPrice,
+  type NormalizedProduct,
+  type StockRefillUpdate,
+} from '../../common/utils/legacyProductMap'
+import { LEGACY_RULES_VERSION, ensureDir } from './paths'
+
+export const LEGACY_RULES_SETTING_KEY = 'legacy_import_rules_version'
 
 export interface ImportResult {
   imported: number
@@ -385,6 +392,210 @@ export async function importProductsIntoVexnar(
         batchQtySum,
         ok,
       },
+    }
+  })
+}
+
+// ── ترقية المنتجات المستوردة في النسخ السابقة (1.0.x) ──────────────────
+
+const UPGRADE_WINDOW_TOLERANCE_MS = 5 * 60 * 1000
+
+export interface LegacyUpgradeWindow {
+  fromMs?: number
+  toMs: number
+}
+
+export interface LegacyUpgradeResult {
+  productsUpdated: number
+  batchesUpdated: number
+  categoryId: number | null
+  categoryCreated: boolean
+  alreadyApplied: boolean
+  verification: {
+    products: number
+    quantityBefore: number
+    quantityAfter: number
+    ok: boolean
+  }
+}
+
+/**
+ * تعديل المنتجات التي استوردتها النسخة القديمة (قبل 1.0.3) لمرة واحدة:
+ *  - نقلها إلى عائلة Parfum Extrait (تُنشأ إن لم توجد).
+ *  - قسمة سعر الشراء وسعر البيع على 10 (لأن أسعارها الأصلية تنتهي بصفر).
+ *  - تعديل سعر الشراء للدفعات الافتتاحية المستوردة فقط (غير المرتبطة بفاتورة شراء).
+ * تُحدَّد المنتجات بوقت إنشائها داخل نافذة الاستيراد (من تقرير الاستيراد) أو قبل لحظة انتهائه.
+ */
+export async function upgradeLegacyImportedProducts(
+  db: Knex,
+  window: LegacyUpgradeWindow,
+  categoryName: string = LEGACY_IMPORT_CATEGORY
+): Promise<LegacyUpgradeResult> {
+  if (!Number.isFinite(window.toMs)) throw new Error('نافذة الاستيراد غير صالحة')
+  const toSec = Math.floor((window.toMs + UPGRADE_WINDOW_TOLERANCE_MS) / 1000)
+  let effectiveFromSec =
+    window.fromMs !== undefined && Number.isFinite(window.fromMs)
+      ? Math.floor((window.fromMs - UPGRADE_WINDOW_TOLERANCE_MS) / 1000)
+      : null
+
+  return db.transaction(async (trx) => {
+    // حماية من التكرار: إن كانت القواعد طُبّقت سابقًا (وحُفظت داخل القاعدة) لا نقسم الأسعار مرة ثانية
+    const appliedRow = (await trx('settings').where({ key: LEGACY_RULES_SETTING_KEY }).first()) as
+      | { value?: string | number | null }
+      | undefined
+    if (Number(appliedRow?.value) >= LEGACY_RULES_VERSION) {
+      return {
+        productsUpdated: 0,
+        batchesUpdated: 0,
+        categoryId: null,
+        categoryCreated: false,
+        alreadyApplied: true,
+        verification: { products: 0, quantityBefore: 0, quantityAfter: 0, ok: true },
+      }
+    }
+
+    type Row = { id: number; purchase_price: number | string; sale_price: number | string; quantity: number | string }
+    const loadRows = async (fromSec: number | null): Promise<Row[]> => {
+      let q = trx('products').whereNull('deleted_at').whereRaw('UNIX_TIMESTAMP(created_at) <= ?', [toSec])
+      if (fromSec !== null) q = q.whereRaw('UNIX_TIMESTAMP(created_at) >= ?', [fromSec])
+      return (await q.select('id', 'purchase_price', 'sale_price', 'quantity')) as Row[]
+    }
+
+    let rows = await loadRows(effectiveFromSec)
+    // احتياط إذا تعذّر تحديد الحد الأدنى (اختلاف وقت/تقرير مفقود): نكتفي بالمنتجات المنشأة قبل انتهاء الاستيراد
+    if (rows.length === 0 && effectiveFromSec !== null) {
+      effectiveFromSec = null
+      rows = await loadRows(null)
+    }
+    if (rows.length === 0) {
+      const hasSetting = await trx('settings').where({ key: LEGACY_RULES_SETTING_KEY }).first()
+      if (hasSetting) await trx('settings').where({ key: LEGACY_RULES_SETTING_KEY }).update({ value: String(LEGACY_RULES_VERSION) })
+      else await trx('settings').insert({ key: LEGACY_RULES_SETTING_KEY, value: String(LEGACY_RULES_VERSION) })
+      return {
+        productsUpdated: 0,
+        batchesUpdated: 0,
+        categoryId: null,
+        categoryCreated: false,
+        alreadyApplied: false,
+        verification: { products: 0, quantityBefore: 0, quantityAfter: 0, ok: true },
+      }
+    }
+
+    // 1) العائلة/القسم
+    const cats = (await trx('categories').select('id', 'name')) as Array<{ id: number; name: string }>
+    const wanted = categoryName.replace(/\s+/g, ' ').trim().slice(0, 100)
+    let category = cats.find((c) => String(c.name).trim().toLowerCase() === wanted.toLowerCase())
+    let categoryCreated = false
+    if (!category) {
+      const [newId] = await trx('categories').insert({ name: wanted, description: null })
+      category = { id: Number(newId), name: wanted }
+      categoryCreated = true
+    }
+
+    // 2) المنتجات: تجميع المتشابهين لتقليل الاستعلامات
+    const expected = new Map<number, { categoryId: number; purchasePrice: number; salePrice: number }>()
+    const productGroups = new Map<string, { categoryId: number; purchasePrice: number; salePrice: number; ids: number[] }>()
+    let quantityBefore = 0
+    for (const row of rows) {
+      const id = Number(row.id)
+      quantityBefore = roundQty(quantityBefore + (Number(row.quantity) || 0))
+      const purchasePrice = scaleLegacyStoredPrice(Number(row.purchase_price) || 0, 4)
+      const salePrice = scaleLegacyStoredPrice(Number(row.sale_price) || 0, 2)
+      expected.set(id, { categoryId: category.id, purchasePrice, salePrice })
+      const key = `${category.id}|${purchasePrice}|${salePrice}`
+      const group = productGroups.get(key)
+      if (group) group.ids.push(id)
+      else productGroups.set(key, { categoryId: category.id, purchasePrice, salePrice, ids: [id] })
+    }
+    let productsUpdated = 0
+    for (const group of productGroups.values()) {
+      for (const ids of chunk(group.ids, 500)) {
+        const affected = await trx('products').whereIn('id', ids).update({
+          category_id: group.categoryId,
+          purchase_price: group.purchasePrice,
+          sale_price: group.salePrice,
+        })
+        productsUpdated += Number(affected) || 0
+      }
+    }
+
+    // 3) دفعات المخزون الافتتاحية المستوردة فقط (غير المرتبطة بفاتورة شراء)
+    const allIds = rows.map((r) => Number(r.id))
+    const batchGroups = new Map<string, { price: number; ids: number[] }>()
+    for (const ids of chunk(allIds, 500)) {
+      let bq = trx('stock_batches')
+        .whereIn('product_id', ids)
+        .whereNull('purchase_id')
+        .whereRaw('UNIX_TIMESTAMP(created_at) <= ?', [toSec])
+      if (effectiveFromSec !== null) bq = bq.whereRaw('UNIX_TIMESTAMP(created_at) >= ?', [effectiveFromSec])
+      const batches = (await bq.select('id', 'purchase_price')) as Array<{ id: number; purchase_price: number | string }>
+      for (const b of batches) {
+        const price = scaleLegacyStoredPrice(Number(b.purchase_price) || 0, 4)
+        const key = price.toFixed(4)
+        const group = batchGroups.get(key)
+        if (group) group.ids.push(Number(b.id))
+        else batchGroups.set(key, { price, ids: [Number(b.id)] })
+      }
+    }
+    let batchesUpdated = 0
+    for (const group of batchGroups.values()) {
+      for (const ids of chunk(group.ids, 500)) {
+        const affected = await trx('stock_batches').whereIn('id', ids).update({ purchase_price: group.price })
+        batchesUpdated += Number(affected) || 0
+      }
+    }
+
+    // 4) التحقق داخل المعاملة: كل المنتجات في العائلة الصحيحة وبالأسعار الجديدة والكميات لم تتغير
+    let quantityAfter = 0
+    let verified = 0
+    for (const ids of chunk(allIds, 500)) {
+      const after = (await trx('products')
+        .whereIn('id', ids)
+        .select('id', 'category_id', 'purchase_price', 'sale_price', 'quantity')) as Array<{
+        id: number
+        category_id: number | null
+        purchase_price: number | string
+        sale_price: number | string
+        quantity: number | string
+      }>
+      for (const row of after) {
+        const exp = expected.get(Number(row.id))
+        if (!exp) continue
+        verified++
+        quantityAfter = roundQty(quantityAfter + (Number(row.quantity) || 0))
+        const okCategory = Number(row.category_id) === exp.categoryId
+        const okPurchase = Math.abs(Number(row.purchase_price) - exp.purchasePrice) <= 0.00015
+        const okSale = Math.abs(Number(row.sale_price) - exp.salePrice) <= 0.0051
+        if (!okCategory || !okPurchase || !okSale) {
+          throw new Error(`فشل التحقق من تعديل المنتج ${row.id}: العائلة أو السعر غير مطابق`)
+        }
+      }
+    }
+    const ok =
+      verified === rows.length &&
+      Math.abs(quantityAfter - quantityBefore) <= 0.002
+    if (!ok) {
+      throw new Error(
+        `فشل التحقق من تعديل المنتجات المستوردة: ${verified}/${rows.length}، الكمية ${quantityBefore} → ${quantityAfter}`
+      )
+    }
+    const hasSetting = await trx('settings').where({ key: LEGACY_RULES_SETTING_KEY }).first()
+    if (hasSetting) {
+      await trx('settings').where({ key: LEGACY_RULES_SETTING_KEY }).update({ value: String(LEGACY_RULES_VERSION) })
+    } else {
+      await trx('settings').insert({
+        key: LEGACY_RULES_SETTING_KEY,
+        value: String(LEGACY_RULES_VERSION),
+        description: 'إصدار قواعد استيراد البرنامج القديم المطبقة على المنتجات المستوردة',
+      })
+    }
+    return {
+      productsUpdated,
+      batchesUpdated,
+      categoryId: category.id,
+      categoryCreated,
+      alreadyApplied: false,
+      verification: { products: verified, quantityBefore, quantityAfter, ok },
     }
   })
 }
